@@ -1,0 +1,1379 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Two Chef Kitchen</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;700&family=Nunito:wght@500;800&display=swap">
+<style>
+  :root { --bg:#17191d; --panel:#fff6e8; --ink:#2b1a0e; --accent:#ffa733; --hot:#e5533d; --soft:#e8c9a0; color-scheme:dark; }
+  * { box-sizing:border-box; }
+  [hidden] { display:none !important; }
+  body { margin:0; background:var(--bg); color:var(--panel); font:500 15px/1.45 Nunito,system-ui,sans-serif; }
+  main { max-width:760px; margin:0 auto; padding:16px; display:flex; flex-direction:column; gap:12px; }
+  h1 { font:700 30px/1.1 Fredoka,system-ui,sans-serif; margin:0; color:var(--accent); }
+  .card { background:var(--panel); color:var(--ink); border-radius:14px; padding:18px; display:flex; flex-direction:column; gap:12px; }
+  button, input { font:700 16px Fredoka,system-ui,sans-serif; border-radius:10px; border:2px solid var(--ink); padding:11px 16px; }
+  button { background:linear-gradient(#ffb64a,#f27d12); color:#fff; text-shadow:0 1px 0 #a24a06; border-color:#b4540a; border-bottom-width:4px; cursor:pointer; }
+  button.plain { background:#fff6e8; color:var(--ink); text-shadow:none; border-color:#c9a77c; }
+  button:focus-visible, input:focus-visible { outline:3px solid var(--hot); outline-offset:2px; }
+  input { background:#fff; color:var(--ink); text-transform:uppercase; letter-spacing:.2em; width:100%; min-width:0; }
+  .pick { display:grid; grid-template-columns:1fr 1fr; gap:8px; justify-items:center; }
+  .levels { display:grid; grid-template-columns:repeat(3,1fr); gap:8px; }
+  .lvl { padding:10px 6px; }
+  .lvl[aria-pressed="true"] { background:#ffe9a6; border-color:var(--hot); box-shadow:0 0 0 3px var(--hot); }
+  #lvlInfo { margin:-4px 0 0; color:#6b4a35; }
+  .who { display:flex; align-items:center; justify-content:center; width:84px; height:84px; padding:0; font-size:44px; line-height:1; background:#fff; }
+  .who[aria-pressed="true"] { background:#ffe9a6; border-color:var(--hot); box-shadow:0 0 0 3px var(--hot); }
+  .row { display:flex; gap:8px; flex-wrap:wrap; }
+  #chefName { text-transform:none; letter-spacing:0; }
+  .row input { flex:1 1 140px; width:auto; }
+  #code { font:700 44px Fredoka,system-ui,sans-serif; letter-spacing:.2em; }
+  #status { min-height:1.4em; color:var(--accent); font-weight:800; }
+  .gamebox { display:flex; flex-direction:column; gap:10px; }
+  :root { --H:100vh; --H:100dvh; }
+  /* phones: the game screen is always laid out sideways; if the phone is held upright the whole page is turned a quarter turn */
+  body.land main { max-width:none; padding:0; gap:0; }
+  body.land h1, body.land .help { display:none; }
+  body.land .gamebox { position:relative; width:100%; height:var(--H); display:block; overflow:hidden; }
+  /* the kitchen fills the whole screen; score, orders and buttons float on top, see-through */
+  body.land #stage { position:absolute; top:0; height:100%; left:50%; width:calc(var(--H) * var(--A)); margin-left:calc(var(--H) * var(--A) / -2); }
+  body.land #view, body.land #overlay { width:100%; height:100%; border-radius:0; border:0; box-shadow:none; }
+  body.land #hud, body.land #goal, body.land #orders { position:absolute; z-index:3; pointer-events:none; }
+  body.land #hud { left:calc(8px + env(safe-area-inset-left,0px)); top:6px; width:170px; font-size:15px; gap:8px; background:rgba(11,28,32,.55); border-radius:10px; padding:4px 10px; }
+  body.land #goal { left:calc(8px + env(safe-area-inset-left,0px)); top:42px; width:170px; background:rgba(11,28,32,.55); border-radius:10px; padding:6px 10px 4px; }
+  body.land #marks { font-size:11px; }
+  body.land #orders { right:calc(8px + env(safe-area-inset-right,0px)); top:6px; width:172px; min-height:0; display:flex; flex-direction:column; gap:5px; }
+  body.land .order { grid-row:auto !important; grid-column:auto !important; display:grid; grid-template-columns:42px minmax(0,1fr); grid-template-areas:"dish name" "dish parts" "bar bar"; column-gap:6px; align-items:center; text-align:left; padding:4px 6px; background:rgba(255,246,232,.82); }
+  body.land .order .dish { grid-area:dish; width:42px; max-width:none; margin:0; }
+  body.land .order b { grid-area:name; font-size:12px; line-height:1.1; }
+  body.land .order small { display:none; }
+  body.land .order .parts { grid-area:parts; justify-content:flex-start; } body.land .order .parts img { width:20px; max-width:none; border-radius:4px; }
+  body.land .order .bar { grid-area:bar; margin-top:3px; }
+  body.land #leave { position:fixed; left:50%; transform:translateX(-50%); white-space:nowrap; top:6px; padding:4px 12px; font-size:12px; z-index:5; opacity:.85; }
+  body.land #stick { width:104px; height:104px; } body.land #knob { width:46px; height:46px; margin:-23px 0 0 -23px; }
+  body.land #acts { flex-direction:row; } body.land #acts button { width:112px; height:46px; font-size:14px; white-space:nowrap; padding:0 6px; }
+  body.land #touch { padding:8px 14px calc(34px + env(safe-area-inset-bottom,0px)); }
+  body.turned { --H:100vw; overflow:hidden; }
+  body.turned main { position:fixed; left:0; top:0; width:100vh; width:100dvh; height:100vw; overflow:hidden; transform-origin:0 0; transform:translateX(100vw) rotate(90deg); }
+  #hud { display:flex; justify-content:space-between; font:700 20px Fredoka,system-ui,sans-serif; }
+  #goal .track { height:10px; background:#0b1c20; border-radius:5px; overflow:hidden; }
+  #fill { display:block; height:100%; width:0; background:var(--accent); transition:width .3s; }
+  #marks { display:grid; grid-template-columns:repeat(3,1fr); text-align:right; font:700 13px Fredoka,system-ui,sans-serif; }
+  #marks span { white-space:nowrap; color:var(--soft); }
+  #marks span.won { color:var(--accent); }
+  #stars { font-size:52px; line-height:1; letter-spacing:8px; color:#5b7378; }
+  #stars b { color:var(--accent); }
+  #over h1 { font-size:24px; }
+  #over p { margin:0; }
+  #orders { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:6px; min-height:164px; align-items:start; }
+  .order { background:var(--panel); color:var(--ink); border-radius:8px; padding:6px 8px; font-size:12px; line-height:1.25; }
+  .order { text-align:center; min-width:0; }
+  .order b { display:block; font-size:13px; }
+  .order .dish { display:block; width:100%; max-width:84px; aspect-ratio:1; margin:0 auto 2px; background:#cfe3de; border-radius:50%; }
+  .order small { display:block; font-size:11px; color:#4d6b70; margin-bottom:2px; }
+  .parts { display:flex; justify-content:center; gap:2px; }
+  .parts img { width:25%; max-width:30px; min-width:0; aspect-ratio:1; background:#e3efec; border-radius:6px; }
+  .bar { height:5px; background:#cfe0dc; border-radius:3px; margin-top:4px; overflow:hidden; }
+  .bar i { display:block; height:100%; background:#2f9e6b; }
+  .bar.low i { background:var(--hot); }
+  #stage { position:relative; }
+  canvas { width:100%; height:auto; display:block; border-radius:10px; touch-action:none; }
+  #view { border:3px solid #2aa7cf; box-shadow:0 0 0 3px #17191d, 0 8px 24px #0008; }
+  #overlay { position:absolute; left:0; top:0; pointer-events:none; }
+  #over { position:absolute; inset:0; display:flex; align-items:center; justify-content:center; background:#0b1c20cc; border-radius:10px; text-align:center; padding:12px; }
+  #over > div { display:flex; flex-direction:column; gap:10px; align-items:center; }
+  #touch { position:absolute; left:0; right:0; bottom:0; display:flex; justify-content:space-between; align-items:flex-end; gap:12px; padding:12px 14px; pointer-events:none; user-select:none; -webkit-user-select:none; }
+  #touch > * { pointer-events:auto; touch-action:none; -webkit-touch-callout:none; }
+  #stick { position:relative; width:124px; height:124px; border-radius:50%; background:rgba(255,255,255,.12); border:2px solid rgba(255,255,255,.35); }
+  #knob { position:absolute; left:50%; top:50%; width:54px; height:54px; margin:-27px 0 0 -27px; border-radius:50%; background:rgba(255,255,255,.3); border:2px solid rgba(255,255,255,.6); box-shadow:0 2px 8px rgba(0,0,0,.25); pointer-events:none; }
+  #stick.on { background:rgba(255,255,255,.18); }
+  #acts { display:flex; flex-direction:column; gap:10px; }
+  #acts button { width:104px; height:54px; padding:0 8px; font-size:15px; line-height:1.1; color:#fff; text-shadow:0 1px 2px rgba(0,0,0,.5); background:rgba(255,255,255,.14); border:2px solid rgba(255,255,255,.45); border-radius:14px; }
+  #acts button:active { background:rgba(255,255,255,.32); }
+  .help { color:var(--soft); font-size:14px; }
+  .help p { margin:4px 0; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Two Chef Kitchen</h1>
+
+  <section id="menu" class="card">
+    <div>Cook together online. One chef creates a kitchen, the other joins with the code.</div>
+    <label for="chefName"><b>Your chef name</b></label>
+    <input id="chefName" maxlength="12" placeholder="Type your name" autocomplete="nickname">
+    <div><b>Your chef</b></div>
+    <div class="pick" role="group" aria-label="Choose your chef">
+      <button type="button" id="gF" class="who" aria-pressed="true" aria-label="Girl chef">♀️</button>
+      <button type="button" id="gM" class="who" aria-pressed="false" aria-label="Boy chef">♂️</button>
+    </div>
+    <div><b>Game mode</b></div>
+    <div class="levels" role="group" aria-label="Choose difficulty">
+      <button type="button" class="lvl plain" data-l="easy" aria-pressed="false">Easy</button>
+      <button type="button" class="lvl plain" data-l="normal" aria-pressed="true">Normal</button>
+      <button type="button" class="lvl plain" data-l="hard" aria-pressed="false">Hard</button>
+    </div>
+    <div id="lvlInfo" class="help"></div>
+    <button id="create">Create kitchen</button>
+    <div class="row">
+      <input id="joinCode" maxlength="5" placeholder="CODE" aria-label="Kitchen code" autocomplete="off">
+      <button id="join">Join kitchen</button>
+    </div>
+    <button id="cpu">Play with computer</button>
+    <button id="solo" class="plain">Practice alone</button>
+  </section>
+
+  <section id="lobby" class="card" hidden>
+    <div>Send this code or the invite link to your friend. Keep this page open.</div>
+    <div id="code"></div>
+    <input id="link" readonly aria-label="Invite link" style="text-transform:none;letter-spacing:0">
+    <button id="copy">Copy invite link</button>
+  </section>
+
+  <div id="status" role="status"></div>
+
+  <section id="game" hidden>
+    <div class="gamebox">
+      <div id="hud"><span id="time"></span><span id="you"></span><span id="score"></span></div>
+      <div id="goal" aria-label="Star targets"><div class="track"><i id="fill"></i></div><div id="marks"></div></div>
+      <div id="orders"></div>
+      <div id="stage">
+        <canvas id="view" width="1408" height="1280" aria-label="3D kitchen seen from above"></canvas>
+        <canvas id="overlay" width="1408" height="1280" aria-hidden="true"></canvas>
+        <div id="touch">
+          <div id="stick" aria-label="Move joystick"><i id="knob"></i></div>
+          <div id="acts"><button id="grab">Grab / Drop</button><button id="chop">Hold to chop</button></div>
+        </div>
+        <div id="over" hidden><div><h1>Time is up</h1><div id="stars" role="img"></div><p id="result"></p><p id="next"></p><button id="again">Play again</button></div></div>
+      </div>
+    </div>
+  </section>
+
+  <button id="leave" class="plain" hidden>Leave kitchen</button>
+
+  <section class="help">
+    <p><b>Targets per round:</b> <span id="goals" style="white-space:pre-wrap"></span></p>
+    <p><b>Keyboard:</b> WASD or arrows to move, Space to grab or drop, hold E to chop.</p>
+    <p><b>Salad:</b> chopped lettuce and chopped tomato.</p>
+    <p><b>Burger:</b> bun and grilled meat. <b>Deluxe:</b> burger plus chopped lettuce and tomato.</p>
+    <p><b>Crispy Meat:</b> fried meat and chopped lettuce. <b>French Fries:</b> fried potato.</p>
+    <p><b>Cooking:</b> chop meat or potato on a board first. Put meat on the GRILL for burgers, or in the FRYER for Crispy Meat. Potatoes go in the FRYER.</p>
+    <p>Take food off the heat before it burns. Put it on a plate and serve it at the yellow counter in front of the customer who ordered it.</p>
+    <p>The left, middle and right order cards match the left, middle and right customers.</p>
+    <p><b>Tips:</b> serve fast for a tip on top of the price. With 70% or more of the order bar left you get a big tip (half the price), 40% or more a normal tip (a quarter), 20% or more a small tip (a tenth). Below that, no tip.</p>
+  </section>
+</main>
+
+<script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js"></script>
+<script>
+'use strict';
+const ROUND = 180, PREFIX = 'twochef-kitchen-';
+// Difficulty: star targets (pesos in one round), time on each order, how often new orders arrive, and which dishes can be ordered.
+const DIFFS = {
+  easy:   { name:'Easy',   goals:[70,125,185], time:1.4, first:10, gap:[28,20], max:2, penalty:0,  recipes:['salad','burger','fries','veggie','wrap'],
+            info:'Fewer, simpler orders, lots of time, low star targets.' },
+  normal: { name:'Normal', goals:[115,210,290], time:1,   first:12, gap:[25,16], max:3, penalty:10, recipes:['salad','burger','deluxe','crispy','fries','veggie','wrap','friedbun','fsalad'],
+            info:'The classic kitchen with a good mix of dishes.' },
+  hard:   { name:'Hard',   goals:[190,340,480], time:.8,  first:8,  gap:[18,11], max:3, penalty:15, recipes:Object.keys({salad:1,burger:1,deluxe:1,crispy:1,fries:1,veggie:1,wrap:1,friedbun:1,fsalad:1,grillsalad:1,combo:1,crispycombo:1,fdeluxe:1,platter:1}),
+            info:'Big orders, less time, orders keep coming, high star targets.' }
+};
+let level = 'normal';
+const diffOf = () => DIFFS[(S && S.diff) || level] || DIFFS.normal;
+const goals = () => diffOf().goals;
+const MAP = [
+  '#LTSMBKVVV#',
+  '#.........#',
+  'P.........O',
+  'P..##.##..O',
+  '#..##.##..O',
+  '#.........#',
+  '#.........#',
+  '#GG#X#KK###'
+];  // the floor is 9 by 6, with two 2 by 2 prep tables in the middle
+const SEAT_X = MAP[0].indexOf('V');  // left-most serve counter; seats are numbered 0, 1, 2
+const CRATES = { L:'lettuce', T:'tomato', S:'potato', M:'meat', B:'bun' };
+const COOK = { O:{ done:'fried', takes:['meat','potato'] }, G:{ done:'grilled', takes:['meat'] } };
+// What can go on a plate, and how to make it.
+const PARTS = {
+  bun:     { name:'Bun', k:'bun', s:'raw' },
+  lettuce: { name:'Chopped lettuce', k:'lettuce', s:'chopped', crate:'L' },
+  tomato:  { name:'Chopped tomato', k:'tomato', s:'chopped', crate:'T' },
+  patty:   { name:'Grilled meat', k:'meat', s:'grilled', crate:'M', cooker:'G' },
+  fried:   { name:'Fried meat', k:'meat', s:'fried', crate:'M', cooker:'O' },
+  fries:   { name:'French fries', k:'potato', s:'fried', crate:'S', cooker:'O' }
+};
+const partOf = i => Object.keys(PARTS).find(n => PARTS[n].k === i.k && PARTS[n].s === i.s);
+const RECIPES = {  // keep each "need" list in alphabetical order
+  salad:  { name:'Salad',  hint:'Chop',       need:['lettuce','tomato'], pts:20, secs:60 },
+  burger: { name:'Burger', hint:'Grill meat', need:['bun','patty'], pts:25, secs:70 },
+  deluxe: { name:'Deluxe', hint:'Grill meat', need:['bun','lettuce','patty','tomato'], pts:45, secs:95 },
+  crispy: { name:'Crispy Meat', hint:'Fry meat', need:['fried','lettuce'], pts:30, secs:70 },
+  fries:  { name:'French Fries', hint:'Fry potato', need:['fries'], pts:20, secs:60 },
+  veggie: { name:'Veggie Bun', hint:'Chop', need:['bun','lettuce','tomato'], pts:30, secs:75 },
+  wrap:   { name:'Meat Wrap', hint:'Grill meat', need:['lettuce','patty'], pts:28, secs:75 },
+  friedbun: { name:'Fried Burger', hint:'Fry meat', need:['bun','fried'], pts:28, secs:75 },
+  fsalad: { name:'Fries Salad', hint:'Fry potato', need:['fries','lettuce'], pts:28, secs:75 },
+  grillsalad: { name:'Grill Salad', hint:'Grill meat', need:['lettuce','patty','tomato'], pts:40, secs:95 },
+  combo:  { name:'Burger Meal', hint:'Grill + fry', need:['bun','fries','patty'], pts:50, secs:115 },
+  crispycombo: { name:'Crispy Combo', hint:'Fry both', need:['fried','fries'], pts:38, secs:95 },
+  fdeluxe: { name:'Fried Deluxe', hint:'Fry meat', need:['bun','fried','lettuce','tomato'], pts:50, secs:105 },
+  platter: { name:'Big Platter', hint:'Fry + chop', need:['fried','fries','lettuce','tomato'], pts:65, secs:130 }
+};
+const $ = id => document.getElementById(id);
+
+let S = null, mode = null, me = 0, peer = null, conn = null, loop = null;
+const inputs = [ {dx:0,dy:0,chop:false}, {dx:0,dy:0,chop:false} ];
+const keys = new Set();
+let shown = null;
+let guestName = 'P2', guestGender = 'm', myGender = 'f';
+const cleanName = v => String(v || '').replace(/\s+/g,' ').trim().slice(0,12);
+const myName = () => cleanName($('chefName').value);
+
+/* ---------- game rules (run by the host only) ---------- */
+function newState() {
+  return { phase:'play', diff:level, time:ROUND, score:0, tips:0, served:0, next:DIFFS[level].first, id:1, note:'', noteT:0,
+    players:[ {name:myName() || 'P1', g:myGender, x:2.5,y:4.5,fx:0,fy:-1,hold:null}, {name:mode === 'bot' ? 'CPU' : guestName, g:mode === 'bot' ? (myGender === 'f' ? 'm' : 'f') : guestGender, x:8.5,y:4.5,fx:0,fy:-1,hold:null} ].slice(0, mode === 'solo' ? 1 : 2),
+    tiles:{}, orders:[ makeOrder(0,'salad',1) ], gone:[] };
+}
+function makeOrder(id, r, seat = 0) {
+  const d = diffOf(), names = d.recipes, last = S && S.last;
+  const pool = names.length > 1 ? names.filter(n => n !== last) : names;   // avoid the same dish twice in a row
+  r = r || pool[Math.floor(Math.random()*pool.length)];
+  if (S) S.last = r;
+  const secs = Math.round(RECIPES[r].secs * d.time);
+  return { id, r, seat, look:Math.floor(Math.random()*6), t:secs, max:secs };
+}
+function leave(o, happy) { S.gone.push({ seat:o.seat, look:o.look, happy, t:1.8 }); }
+const tileAt = (x,y) => (MAP[y] && MAP[y][x]) || '#';
+function blocked(x,y) {
+  const r = 0.3;
+  return [[-r,-r],[r,-r],[-r,r],[r,r]].some(([ox,oy]) => tileAt(Math.floor(x+ox), Math.floor(y+oy)) !== '.');
+}
+function target(p) { return { x:Math.floor(p.x + p.fx*0.7), y:Math.floor(p.y + p.fy*0.7) }; }
+function addToPlate(plate, item) {
+  const part = item.k !== 'plate' && partOf(item);
+  if (!part || plate.c.includes(part)) return false;
+  plate.c.push(part); return true;
+}
+const accepts = (ch,i) => !!COOK[ch] && COOK[ch].takes.includes(i.k) && (i.s === 'chopped' || i.s === COOK[ch].done);
+function say(text) { S.note = text; S.noteT = 2.5; }
+
+function interact(n) {
+  const p = S.players[n];
+  if (!p || S.phase !== 'play') return;
+  const {x,y} = target(p), ch = tileAt(x,y), key = x+','+y;
+  if (ch === '.') return;
+  const h = p.hold;
+  if (CRATES[ch]) {
+    const k = CRATES[ch];
+    if (!h) p.hold = {k, s:'raw', p:0};
+    else if (h.k === 'plate' && k === 'bun') addToPlate(h, {k, s:'raw'});
+    else if (h.k === k && h.s === 'raw' && !h.p) p.hold = null;
+  } else if (ch === 'P') {
+    if (!h) p.hold = {k:'plate', c:[]};
+    else if (h.k === 'plate' && !h.c.length) p.hold = null;
+  } else if (ch === 'X') {
+    if (h && h.k === 'plate' && h.c.length) h.c = [];
+    else p.hold = null;
+  } else if (ch === 'V') {
+    if (!h || h.k !== 'plate') return say('Put the food on a plate first');
+    const o = S.orders.find(o => o.seat === x - SEAT_X);
+    if (!o) return say('No customer at this counter');
+    if (RECIPES[o.r].need.join() !== [...h.c].sort().join()) return say('This customer ordered ' + RECIPES[o.r].name);
+    // tips: the more time is left on the order bar, the bigger the tip
+    const base = RECIPES[o.r].pts, f = o.t/o.max;
+    const tier = f >= .7 ? ['Big tip', .5] : f >= .4 ? ['Tip', .25] : f >= .2 ? ['Small tip', .1] : null;
+    const tip = tier ? Math.max(1, Math.round(base*tier[1])) : 0, pts = base + tip;
+    S.score += pts; S.tips = (S.tips || 0) + tip; S.served++; S.orders.splice(S.orders.indexOf(o),1); p.hold = null; leave(o, true);
+    say(RECIPES[o.r].name + ' served  +₱' + base + (tip ? '  ·  ' + tier[0] + ' +₱' + tip + '!' : '  ·  no tip'));
+    if (!S.orders.length) S.next = Math.min(S.next, 2);
+  } else {
+    const t = S.tiles[key];
+    if (!h && t) { p.hold = t; delete S.tiles[key]; }
+    else if (h && !t) {
+      if (COOK[ch] && !accepts(ch,h)) {
+        if (h.s === 'raw' && COOK[ch].takes.includes(h.k)) return say('Chop it first');
+        return say(ch === 'G' ? 'Only chopped meat goes on the grill' : 'Only chopped meat or potato goes in the fryer');
+      }
+      S.tiles[key] = h; p.hold = null;
+    } else if (h && t) {
+      if (h.k === 'plate' && addToPlate(h,t)) delete S.tiles[key];
+      else if (t.k === 'plate' && addToPlate(t,h)) p.hold = null;
+      else say('Those do not go together yet');
+    }
+  }
+}
+
+function step(dt) {
+  if (!S || S.phase !== 'play') return;
+  S.time -= dt;
+  if (S.time <= 0) { S.time = 0; S.phase = 'over'; return; }
+  if (S.noteT > 0) { S.noteT -= dt; if (S.noteT <= 0) S.note = ''; }
+  S.players.forEach((p,n) => {
+    let {dx,dy,chop} = inputs[n];
+    const len = Math.hypot(dx,dy);
+    if (len) {
+      dx /= len; dy /= len;
+      if (inputs[n].dx && inputs[n].dy) { p.fx = 0; p.fy = Math.sign(dy); }
+      else { p.fx = Math.sign(dx); p.fy = Math.sign(dy); }
+      const o = S.players[1-n];
+      const hits = (x,y) => o && Math.hypot(x-o.x, y-o.y) < 0.55 && Math.hypot(x-o.x, y-o.y) < Math.hypot(p.x-o.x, p.y-o.y);
+      const nx = p.x + dx*3.4*dt, ny = p.y + dy*3.4*dt;
+      if (!blocked(nx,p.y) && !hits(nx,p.y)) p.x = nx;
+      if (!blocked(p.x,ny) && !hits(p.x,ny)) p.y = ny;
+    }
+    p.chopping = false;
+    if (chop && !len && !p.hold) {
+      const {x,y} = target(p), t = S.tiles[x+','+y];
+      if (tileAt(x,y) === 'K' && t && t.s === 'raw' && t.k !== 'bun') {
+        p.chopping = true; t.p += dt/2;
+        if (t.p >= 1) { t.s = 'chopped'; t.p = 0; }
+      }
+    }
+  });
+  for (const key in S.tiles) {
+    const [x,y] = key.split(',').map(Number), i = S.tiles[key];
+    const ch = tileAt(x,y);
+    if (!accepts(ch,i)) continue;
+    i.p += dt / (i.s === 'chopped' ? 7 : 8);
+    if (i.p >= 1) { i.s = i.s === 'chopped' ? COOK[ch].done : 'burnt'; i.p = 0; }
+  }
+  S.orders.forEach(o => o.t -= dt);
+  const before = S.orders.length;
+  S.orders.filter(o => o.t <= 0).forEach(o => leave(o, false));
+  S.orders = S.orders.filter(o => o.t > 0);
+  S.gone.forEach(g => g.t -= dt);
+  S.gone = S.gone.filter(g => g.t > 0);
+  if (S.orders.length < before) { const pen = diffOf().penalty; S.score = Math.max(0, S.score - pen); say(pen ? 'An order expired  -₱' + pen : 'An order expired'); }
+  S.next -= dt;
+  if (S.next <= 0) {
+    const empty = [0,1,2].filter(n => !S.orders.some(o => o.seat === n));
+    const clear = empty.filter(n => !S.gone.some(g => g.seat === n));
+    const pick = clear.length ? clear : empty;
+    if (pick.length && S.orders.length < diffOf().max) S.orders.push(makeOrder(S.id++, null, pick[Math.floor(Math.random()*pick.length)]));
+    S.next = diffOf().gap[mode === 'solo' ? 0 : 1];
+  }
+}
+
+/* ---------- computer chef (plays as P2) ---------- */
+let bot = { order:null, wait:0, stuck:0, dodge:null, last:'' };
+const STATIONS = MAP.flatMap((row,y) => [...row].map((ch,x) => ({x,y,ch}))).filter(t => t.ch !== '.');
+const spots = ch => STATIONS.filter(t => t.ch === ch);
+const itemAt = t => S.tiles[t.x+','+t.y];
+
+// Shortest floor route from the bot to a tile beside any of the wanted stations.
+function route(wanted, avoid) {
+  const p = S.players[1], o = S.players[0];
+  const start = [Math.floor(p.x), Math.floor(p.y)], seen = new Set([start.join()]), queue = [[start]];
+  while (queue.length) {
+    const path = queue.shift(), [x,y] = path[path.length-1];
+    for (const [dx,dy] of [[0,-1],[1,0],[0,1],[-1,0]]) {
+      const t = wanted.find(w => w.x === x+dx && w.y === y+dy);
+      if (t) return { path, tile:t, face:[dx,dy] };
+    }
+    for (const [dx,dy] of [[0,-1],[1,0],[0,1],[-1,0]]) {
+      const nx = x+dx, ny = y+dy, k = nx+','+ny;
+      if (tileAt(nx,ny) !== '.' || seen.has(k)) continue;
+      if (avoid && nx === Math.floor(o.x) && ny === Math.floor(o.y)) continue;
+      seen.add(k); queue.push([...path, [nx,ny]]);
+    }
+  }
+  return null;
+}
+
+// Decide the next job from what is in the kitchen right now.
+function plan() {
+  const p = S.players[1], h = p.hold;
+  let order = S.orders.find(o => o.id === bot.order) || S.orders[0];
+  bot.order = order ? order.id : null;
+  const need = order ? RECIPES[order.r].need : [];
+  const use = list => list.length ? { tiles:list } : null;
+  const free = ch => spots(ch).filter(t => !itemAt(t));
+  const putDown = () => use(free('#')) || use(spots('X'));
+  const surfaces = STATIONS.filter(t => '#KOG'.includes(t.ch));
+  const where = test => surfaces.filter(t => { const i = itemAt(t); return i && test(i,t); });
+  const ready = part => where(i => partOf(i) === part);
+  const myPlates = where(i => i.k === 'plate' && i.bot && i.c.every(c => need.includes(c)));
+  const plate = myPlates[0] && itemAt(myPlates[0]);
+  const missing = need.filter(n => n !== 'bun' && !(plate && plate.c.includes(n)) && !ready(n).length);
+  const choppable = i => i.s === 'raw' && i.k !== 'bun';
+
+  if (h && h.k === 'plate') {
+    const dish = [...h.c].sort().join();
+    const buyers = S.orders.filter(o => RECIPES[o.r].need.join() === dish);
+    if (buyers.length) return use(spots('V').filter(t => buyers.some(o => o.seat === t.x - SEAT_X)));
+    if (h.c.some(c => !need.includes(c))) return use(spots('X'));
+    const wanted = need.filter(n => !h.c.includes(n));
+    if (wanted.includes('bun')) return use(spots('B'));
+    for (const n of wanted) if (ready(n).length) return use(ready(n));
+    h.bot = true;
+    return putDown();
+  }
+  if (h) {
+    if (h.s === 'burnt') return use(spots('X'));
+    if (choppable(h)) return use(free('K')) || putDown();
+    if (h.s === 'chopped') {
+      const part = missing.find(n => PARTS[n].k === h.k && PARTS[n].cooker);
+      if (part) return use(free(PARTS[part].cooker)) || putDown();
+    }
+    return putDown();
+  }
+  const burnt = where(i => i.s === 'burnt');
+  if (burnt.length) return use(burnt);
+  const hot = where((i,t) => COOK[t.ch] && i.s === COOK[t.ch].done && i.p > 0.35);
+  if (hot.length) return use(hot);
+  if (!order) return null;
+
+  // Chop a raw ingredient on a board, or bring one to a board.
+  const prepare = (k, crate) => {
+    const raw = where(i => i.k === k && i.s === 'raw');
+    const onBoard = raw.filter(t => t.ch === 'K');
+    if (onBoard.length) return { tiles:onBoard, chop:true };
+    if (!free('K').length) {
+      const done = spots('K').filter(t => !choppable(itemAt(t)));
+      return done.length ? use(done) : { tiles:spots('K'), chop:true };
+    }
+    return use(raw) || use(spots(crate));
+  };
+  // Cooked food goes first, so it cooks while the vegetables are chopped.
+  for (const n of missing.filter(n => PARTS[n].cooker)) {
+    const { k, crate, cooker } = PARTS[n];
+    if (spots(cooker).some(t => { const i = itemAt(t); return i && i.k === k && i.s === 'chopped'; })) continue;
+    const cut = where((i,t) => i.k === k && i.s === 'chopped' && !COOK[t.ch]);
+    if (!cut.length) return prepare(k, crate);
+    if (free(cooker).length) return use(cut);
+  }
+  for (const n of missing.filter(n => !PARTS[n].cooker)) return prepare(PARTS[n].k, PARTS[n].crate);
+  if (missing.length) return null; // waiting for the grill or fryer
+  return use(myPlates) || use(spots('P'));
+}
+
+function botThink(dt) {
+  const p = S.players[1], input = inputs[1];
+  Object.assign(input, {dx:0, dy:0, chop:false});
+  if (S.phase !== 'play') return;
+  if (bot.wait > 0) { bot.wait -= dt; return; }
+  const go = (x,y) => {
+    const dx = x-p.x, dy = y-p.y;
+    if (Math.hypot(dx,dy) < 0.08) return true;
+    input.dx = Math.abs(dx) > 0.04 ? dx : 0; input.dy = Math.abs(dy) > 0.04 ? dy : 0;
+    return false;
+  };
+  const where = p.x.toFixed(2) + p.y.toFixed(2);
+  if (bot.dodge) {
+    bot.dodge.t -= dt;
+    if (go(bot.dodge.x, bot.dodge.y) || bot.dodge.t <= 0) bot.dodge = null;
+    return;
+  }
+  const job = plan();
+  if (!job) return;
+  const r = route(job.tiles, true) || route(job.tiles, false);
+  if (!r) return;
+  const [cx,cy] = r.path[0].map(v => v+0.5);
+  let moving = false;
+  if (r.path.length > 1) {
+    const [nx,ny] = r.path[1].map(v => v+0.5);
+    const off = nx !== cx ? Math.abs(p.y-cy) : Math.abs(p.x-cx);
+    if (off > 0.15) go(cx,cy); else go(nx,ny);
+    moving = true;
+  } else if (!go(cx,cy)) moving = true;
+  if (moving) {
+    bot.stuck = where === bot.last ? bot.stuck + dt : 0; bot.last = where;
+    if (bot.stuck > 0.6) { // the other chef is in the way: step aside
+      const free = [[0,-1],[1,0],[0,1],[-1,0]].map(([a,b]) => ({x:cx+a, y:cy+b, t:0.5}))
+        .filter(s => tileAt(Math.floor(s.x), Math.floor(s.y)) === '.');
+      bot.dodge = free[Math.floor(Math.random()*free.length)]; bot.stuck = 0;
+    }
+    return;
+  }
+  [p.fx, p.fy] = r.face;
+  if (job.chop && !p.hold) input.chop = true;
+  else { interact(1); bot.wait = 0.45; }
+}
+
+/* ---------- 3D drawing (fixed camera straight above) ---------- */
+// World units are tiles: x goes right, y goes down the screen, z goes up toward the camera.
+const SLANT = 11*Math.PI/180;   // how far the camera is tipped from straight above, so you see the fronts of things
+const CAM = 14, REF = 0.8, TOP = 0.8, H = 1280, HH = 6.9*1280/1408, MID = 3.45;
+let W = 1408, HW = 6.9;   // the picture gets wider on a sideways phone, the view up and down stays the same
+function setAspect(a) {
+  const w = Math.round(H*a);
+  if (w === W) return;
+  W = w; HW = HH*W/H;
+  applyRes();
+}
+let RS = 1;   // render scale: the picture is drawn at the pixels the screen can really show, not always 1280 tall
+function applyRes() {
+  const cw = Math.round(W*RS), ch = Math.round(H*RS);
+  if ($('view').width !== cw || $('view').height !== ch) { $('view').width = $('overlay').width = cw; $('view').height = $('overlay').height = ch; }
+}
+const gl = $('view').getContext('webgl', {antialias:true, powerPreference:'high-performance'});
+const meshes = {};
+let prog = null, loc = {};
+function buildMesh(tris) {
+  const buffer = gl.createBuffer();
+  gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
+  gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(tris.flat(3)), gl.STATIC_DRAW);
+  return { buffer, count:tris.length*3 };
+}
+function setup3d() {
+  const shader = (type,src) => { const s = gl.createShader(type); gl.shaderSource(s,src); gl.compileShader(s); return s; };
+  prog = gl.createProgram();
+  gl.attachShader(prog, shader(gl.VERTEX_SHADER, `
+    attribute vec3 pos, norm;
+    uniform vec3 at, size, pivot; uniform float turn, mid, tilt, slant; uniform vec2 axis; uniform vec4 cam;
+    varying vec3 nv; varying vec3 wp;
+    void main() {
+      float c = cos(turn), s = sin(turn);
+      vec3 p = pos*size, n = normalize(norm/size);
+      p = vec3(c*p.x - s*p.y, s*p.x + c*p.y, p.z) + at;
+      n = vec3(c*n.x - s*n.y, s*n.x + c*n.y, n.z);
+      if (tilt != 0.0) {
+        vec3 k = vec3(axis, 0.0), v = p - pivot; float ct = cos(tilt), st = sin(tilt);
+        p = pivot + v*ct + cross(k,v)*st + k*dot(k,v)*(1.0-ct);
+        n = n*ct + cross(k,n)*st + k*dot(k,n)*(1.0-ct);
+      }
+      wp = p;
+      if (slant != 0.0) {   // tip the whole scene toward the viewer: higher things move up the screen, nearer rows get bigger
+        float dy = p.y - mid, cs = cos(slant), sn = sin(slant);
+        p = vec3(p.x, mid + dy*cs - p.z*sn, dy*sn + p.z*cs);
+      }
+      nv = n;
+      float w = cam.x - p.z, near = cam.x - 4.0, far = cam.x + 4.0;
+      gl_Position = vec4((p.x-5.5)/cam.z*(cam.x-cam.y), -(p.y-mid)/cam.w*(cam.x-cam.y),
+        (far+near)/(far-near)*w - 2.0*far*near/(far-near), w);
+    }`));
+  gl.attachShader(prog, shader(gl.FRAGMENT_SHADER, `
+    #ifdef GL_FRAGMENT_PRECISION_HIGH
+    precision highp float;
+    #else
+    precision mediump float;
+    #endif
+    uniform vec4 color; uniform float fx; varying vec3 nv; varying vec3 wp;
+    float pool(vec2 c, float r) { vec2 d = (wp.xy - c)/r; return exp(-dot(d,d)); }
+    void main() {
+      float light = 0.64 + 0.45*max(dot(normalize(nv), normalize(vec3(-0.45,-0.6,0.66))), 0.0);
+      vec3 col = color.rgb*light*vec3(1.05,1.0,.93);
+      // warm pools of light under ceiling lamps, and darker corners and low spots
+      float g = pool(vec2(2.8,2.6),2.7) + pool(vec2(8.2,2.6),2.7) + pool(vec2(2.8,6.3),2.7) + pool(vec2(8.2,6.3),2.7)
+              + pool(vec2(3.2,-1.5),3.0) + pool(vec2(7.8,-1.5),3.0);
+      float ao = .8 + .2*clamp(wp.z/.45, 0.0, 1.0);
+      float k = mix(1.0, (.8 + .3*min(g,1.3))*ao, fx);
+      col = col*k + vec3(.07,.045,.0)*min(g,1.0)*fx*color.a;
+      gl_FragColor = vec4(col*color.a, color.a);
+    }`));
+  gl.linkProgram(prog); gl.useProgram(prog);
+  ['pos','norm'].forEach(n => { loc[n] = gl.getAttribLocation(prog,n); gl.enableVertexAttribArray(loc[n]); });
+  ['at','size','turn','color','cam','mid','tilt','pivot','axis','slant','fx'].forEach(n => loc[n] = gl.getUniformLocation(prog,n));
+
+  const v = (p,n) => [p,n], quad = (a,b,c,d,n) => [[v(a,n),v(b,n),v(c,n)], [v(a,n),v(c,n),v(d,n)]];
+  const h = 0.5; // box: centred in x and y, stands on z = 0
+  meshes.box = buildMesh([
+    ...quad([-h,-h,1],[h,-h,1],[h,h,1],[-h,h,1],[0,0,1]),
+    ...quad([-h,-h,0],[h,-h,0],[h,-h,1],[-h,-h,1],[0,-1,0]),
+    ...quad([-h,h,0],[h,h,0],[h,h,1],[-h,h,1],[0,1,0]),
+    ...quad([-h,-h,0],[-h,h,0],[-h,h,1],[-h,-h,1],[-1,0,0]),
+    ...quad([h,-h,0],[h,h,0],[h,h,1],[h,-h,1],[1,0,0])
+  ]);
+  const cyl = [], ball = [], N = 40, R = 18;
+  for (let i = 0; i < N; i++) {
+    const a = i/N*Math.PI*2, b = (i+1)/N*Math.PI*2;
+    const A = [Math.cos(a),Math.sin(a)], B = [Math.cos(b),Math.sin(b)];
+    cyl.push([v([0,0,1],[0,0,1]), v([...A,1],[0,0,1]), v([...B,1],[0,0,1])]);
+    cyl.push([v([...A,0],[...A,0]), v([...B,0],[...B,0]), v([...B,1],[...B,0])]);
+    cyl.push([v([...A,0],[...A,0]), v([...B,1],[...B,0]), v([...A,1],[...A,0])]);
+    for (let j = 0; j < R; j++) { // sphere centred on its middle
+      const at = (ang,k) => { const e = -Math.PI/2 + k/R*Math.PI; const p = [Math.cos(e)*Math.cos(ang), Math.cos(e)*Math.sin(ang), Math.sin(e)]; return v(p,p); };
+      ball.push([at(a,j), at(b,j), at(b,j+1)], [at(a,j), at(b,j+1), at(a,j+1)]);
+    }
+  }
+  meshes.cyl = buildMesh(cyl); meshes.ball = buildMesh(ball);
+  meshes.gem = buildMesh(smoothDome(-Math.PI/2)); meshes.dome = buildMesh(smoothDome(0)); meshes.leaf = buildMesh(leafShape());
+  meshes.tri = buildMesh([flat([0,-.5,1],[.5,.5,1],[-.5,.5,1])]);
+  gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LEQUAL);
+  gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+}
+
+const colors = {};
+const rgb = hex => colors[hex] || (colors[hex] = [1,3,5].map(i => parseInt(hex.slice(i,i+2),16)/255));
+let bound = null;
+const NO_TILT = {ang:0, px:0, py:0, pz:0, ax:1, ay:0};
+let tilt = NO_TILT, previewing = false;
+function shape(kind, x,y,z, sx,sy,sz, color, turn, alpha) {
+  const m = meshes[kind];
+  if (bound !== m) {
+    gl.bindBuffer(gl.ARRAY_BUFFER, m.buffer);
+    gl.vertexAttribPointer(loc.pos, 3, gl.FLOAT, false, 24, 0);
+    gl.vertexAttribPointer(loc.norm, 3, gl.FLOAT, false, 24, 12);
+    bound = m;
+  }
+  gl.uniform3f(loc.at, x,y,z); gl.uniform3f(loc.size, sx,sy,sz); gl.uniform1f(loc.turn, turn||0);
+  gl.uniform4f(loc.color, ...rgb(color), alpha === undefined ? 1 : alpha);
+  gl.uniform1f(loc.tilt, tilt.ang); gl.uniform3f(loc.pivot, tilt.px,tilt.py,tilt.pz); gl.uniform2f(loc.axis, tilt.ax,tilt.ay);
+  gl.drawArrays(gl.TRIANGLES, 0, m.count);
+}
+const cube = (...a) => shape('box', ...a);
+const disc = (x,y,z,r,h,color,alpha) => shape('cyl', x,y,z, r,r,h, color, 0, alpha);
+const ball = (x,y,z,rx,ry,rz,color) => shape('ball', x,y,z, rx,ry,rz, color);
+
+// Faceted shapes give the food its chunky low-poly look.
+function flat(a,b,c) {
+  const u = b.map((v,i) => v-a[i]), w = c.map((v,i) => v-a[i]);
+  let n = [u[1]*w[2]-u[2]*w[1], u[2]*w[0]-u[0]*w[2], u[0]*w[1]-u[1]*w[0]];
+  const mid = a.map((v,i) => v+b[i]+c[i]);
+  if (n[0]*mid[0] + n[1]*mid[1] + n[2]*mid[2] < 0) n = n.map(v => -v);  // face outward
+  const len = Math.hypot(...n) || 1; n = n.map(v => v/len);
+  return [[a,n],[b,n],[c,n]];
+}
+// Smooth rounded blobs: a finely cut sphere (or half sphere) with normals that follow the surface.
+function smoothDome(fromLat) {
+  const tris = [], rows = 10, sides = 24;
+  const at = (i,j) => {
+    const e = fromLat + j/rows*(Math.PI/2 - fromLat), a = i/sides*Math.PI*2;
+    const p = [Math.cos(e)*Math.cos(a), Math.cos(e)*Math.sin(a), Math.sin(e)];
+    return [p,p];
+  };
+  for (let j = 0; j < rows; j++) for (let i = 0; i < sides; i++) {
+    tris.push([at(i,j), at(i+1,j), at(i+1,j+1)], [at(i,j), at(i+1,j+1), at(i,j+1)]);
+  }
+  return tris;
+}
+// A cupped leaf, 1 long and 1 wide, with smoothly wavy edges.
+function leafShape() {
+  const widths = [.12,.2,.38,.5,.46,.28,.02], U = 14, V = 6;
+  const wid = u => {   // smooth (Catmull-Rom) blend between the width samples
+    const t = u*6, i = Math.min(5, Math.floor(t)), f = t - i;
+    const g = k => widths[Math.max(0, Math.min(6, k))];
+    const p0 = g(i-1), p1 = g(i), p2 = g(i+1), p3 = g(i+2);
+    return Math.max(.01, .5*((2*p1) + (-p0+p2)*f + (2*p0-5*p1+4*p2-p3)*f*f + (-p0+3*p1-3*p2+p3)*f*f*f));
+  };
+  const P = (u,v) => {
+    const edge = .725 - .175*Math.cos(u*Math.PI*6), mid = .25 + u*.24;
+    return [u-.5, v*wid(u), mid + (edge-mid)*v*v];
+  };
+  const at = (u,v) => {
+    const e = 1e-3, a = P(u,v), du = P(u+e,v).map((x,i) => x-P(u-e,v)[i]), dv = P(u,v+e).map((x,i) => x-P(u,v-e)[i]);
+    let n = [du[1]*dv[2]-du[2]*dv[1], du[2]*dv[0]-du[0]*dv[2], du[0]*dv[1]-du[1]*dv[0]];
+    if (n[2] < 0) n = n.map(x => -x);
+    const len = Math.hypot(...n) || 1;
+    return [a, n.map(x => x/len)];
+  };
+  const tris = [];
+  for (let i = 0; i < U; i++) for (let j = 0; j < V; j++) {
+    const u0 = i/U, u1 = (i+1)/U, v0 = -1 + 2*j/V, v1 = -1 + 2*(j+1)/V;
+    tris.push([at(u0,v0), at(u1,v0), at(u1,v1)], [at(u0,v0), at(u1,v1), at(u0,v1)]);
+  }
+  return tris;
+}
+const gem = (x,y,z,rx,ry,rz,color,turn) => shape('gem', x,y,z, rx,ry,rz, color, turn);
+
+function food(k,s,x,y,z,sc) {
+  const at = (a,b) => [x+a*sc, y+b*sc];
+  // a leaf pointing in direction "turn", with a pale rib down the middle
+  const leaf = (a,b,up,long,wide,color,turn) => {
+    shape('leaf', ...at(a,b), z+up*sc, long*sc, wide*sc, .13*sc, color, turn);
+    shape('leaf', ...at(a - Math.cos(turn)*long*.12, b - Math.sin(turn)*long*.12), z+(up+.016)*sc, long*.72*sc, wide*.2*sc, .12*sc, '#e2efb4', turn);
+  };
+  // square cut sticks, piled up
+  const sticks = (colors,end) => [[-.1,-.08,.25,0],[.08,-.1,1.25,0],[-.08,.1,-.6,0],[.1,.08,.45,0],[0,-.01,2.05,.02],[-.02,.03,.95,.08],[.03,-.04,-.25,.11],[0,.02,1.65,.15]].forEach(([a,b,turn,up],n) => {
+    cube(...at(a,b), z+up*sc, .32*sc,.068*sc,.068*sc, colors[n%2], turn);
+    cube(...at(a + Math.cos(turn)*.165, b + Math.sin(turn)*.165), z+up*sc, .018*sc,.068*sc,.068*sc, end, turn);
+  });
+  if (k === 'lettuce') {
+    if (s === 'chopped') [[-.12,-.09,.3,0],[.12,-.07,1.7,0],[-.09,.11,-.9,0],[.12,.1,.9,0],[0,0,2.5,.07]].forEach(([a,b,turn,up],n) => leaf(a,b,up,.22,.15, n%2 ? '#8cc53f' : '#639f2e', turn));
+    else {
+      // a romaine head: long leaves fanning out from a pale stem end
+      [[-.55,'#4f9230',.02],[.55,'#4f9230',.02],[-.28,'#6cab38',.08],[.28,'#6cab38',.08],[0,'#8bc545',.14]].forEach(([spread,color,up]) => {
+        const turn = -.75 + spread;
+        leaf(Math.cos(turn)*.09 - .09, Math.sin(turn)*.09 + .09, up, .52,.23, color, turn);
+      });
+      gem(...at(-.15,.15), z+.12*sc, .11*sc,.08*sc,.09*sc, '#e6f0bc', -.75);
+    }
+  } else if (k === 'tomato') {
+    if (s === 'chopped') [[-.12,-.09,.2],[.13,-.03,.9],[-.02,.13,.5]].forEach(([a,b,turn]) => {
+      disc(...at(a,b), z, .135*sc, .055*sc, '#c9331f');
+      disc(...at(a,b), z+.056*sc, .112*sc, .004, '#f0644a');
+      [0,Math.PI/2].forEach(r => cube(...at(a,b), z+.06*sc, .19*sc,.032*sc,.004, '#ffb99a', turn+r));
+      [0,1,2,3].forEach(n => { const r = turn + Math.PI/4 + n*Math.PI/2; gem(...at(a+Math.cos(r)*.06, b+Math.sin(r)*.06), z+.065*sc, .016*sc,.016*sc,.008*sc, '#ffd98a'); });
+    });
+    else {
+      gem(x,y,z+.19*sc, .24*sc,.24*sc,.2*sc, '#d6412c');
+      [0,1,2,3,4].forEach(n => { const r = n*Math.PI*2/5 + .3; shape('leaf', ...at(Math.cos(r)*.085, Math.sin(r)*.085), z+.375*sc, .18*sc,.07*sc,.04*sc, '#6d8a2a', r); });
+      disc(x,y,z+.38*sc, .022*sc,.08*sc, '#7e9a34');
+    }
+  } else if (k === 'potato') {
+    if (s === 'raw') {
+      gem(x,y,z+.15*sc, .27*sc,.2*sc,.16*sc, '#dda444', .5);
+      [[-.11,-.06],[.06,.05],[.13,-.03]].forEach(([a,b]) => gem(...at(a,b), z+.29*sc, .022*sc,.018*sc,.012*sc, '#8f6428'));
+    }
+    else if (s === 'chopped') sticks(['#f0dc94','#f8e9b4'], '#dcc070');
+    else if (s === 'fried') sticks(['#eda51d','#fbc13a'], '#b96d12');
+    else sticks(['#2c2118','#453222'], '#170f0a');
+  } else if (k === 'meat') {
+    if (s === 'raw') { gem(x,y,z+.12*sc, .26*sc,.2*sc,.13*sc, '#d9606a', .4); gem(...at(.05,-.04), z+.22*sc, .1*sc,.06*sc,.035*sc, '#f6b7b4', .4); }
+    else if (s === 'chopped') [[-.12,-.08],[.09,-.11],[-.08,.11],[.12,.09],[0,0]].forEach(([a,b],n) => cube(...at(a,b), z+(n===4?.07:0)*sc, .13*sc,.13*sc,.1*sc, n%2 ? '#e0707a' : '#c24a58', n*.7));
+    else if (s === 'fried') [[-.12,-.09],[.11,-.1],[-.1,.11],[.12,.1],[0,0]].forEach(([a,b],n) => {
+      gem(...at(a,b), z+(n===4?.17:.09)*sc, .125*sc,.11*sc,.1*sc, n%2 ? '#e2992d' : '#c06a1c', n);
+      gem(...at(a+.03,b-.03), z+(n===4?.26:.17)*sc, .045*sc,.04*sc,.03*sc, '#f7c65c', n);
+    });
+    else {
+      const burnt = s === 'burnt';
+      disc(x,y,z, .225*sc, .07*sc, burnt ? '#1d1816' : '#5f2f16');
+      gem(x,y,z+.07*sc, .24*sc,.24*sc,.065*sc, burnt ? '#2a2422' : '#8a4a22');
+      [-.1,0,.1].forEach(b => cube(x,y+b*sc,z+.125*sc, (b ? .28 : .36)*sc,.036*sc,.014*sc, burnt ? '#0e0b0a' : '#35180a', .55));
+    }
+  } else if (k === 'bun') {
+    disc(x,y,z, .22*sc, .075*sc, '#f6dfa8');
+    disc(x,y,z+.075*sc, .235*sc, .035*sc, '#e39a48');
+    shape('dome', x,y,z+.105*sc, .245*sc,.245*sc,.19*sc, '#c66a25');
+    shape('dome', x,y,z+.19*sc, .15*sc,.15*sc,.115*sc, '#b4561d', .35);
+    [[-.12,-.05,.4],[.11,-.08,1.9],[-.02,.12,2.6],[.13,.07,.9],[-.1,.09,1.3],[.01,-.02,0],[-.05,-.12,2.2]].forEach(([a,b,turn]) => {
+      const high = .31 - (a*a+b*b)*3.2;
+      gem(...at(a,b), z+high*sc, .028*sc,.016*sc,.012*sc, '#fff1c9', turn);
+    });
+  }
+}
+function drawItem(i,x,y,z,sc) {
+  if (i.k !== 'plate') return food(i.k,i.s,x,y,z,sc);
+  disc(x,y,z, .34*sc, .04*sc, '#c3d3d8'); disc(x,y,z+.015, .28*sc, .045*sc, '#ffffff');
+  [...i.c].sort().forEach((part,n) => {
+    const many = i.c.length > 1, a = n*Math.PI*2/i.c.length, spread = many ? .12 : 0;
+    food(PARTS[part].k, PARTS[part].s, x+Math.cos(a)*spread*sc, y+Math.sin(a)*spread*sc, z+.06*sc, sc*(many ? .7 : .95));
+  });
+}
+
+function station(ch,x,y) {
+  const cx = x+.5, cy = y+.5, cols = MAP[0].length, rows = MAP.length;
+  const prep = x > 0 && x < cols-1 && y > 0 && y < rows-1;
+  cube(cx+.2,cy+.26,.003, 1.04,1.04,.004, '#000000', 0, .16);   // soft shadow on the floor, then a tighter darker one
+  cube(cx+.12,cy+.16,.004, .98,.98,.004, '#000000', 0, .2);
+  const ring = (r,h,color,parts) => { for (let n = 0; n < parts; n++) { const a = n/parts*Math.PI*2; cube(cx+Math.cos(a)*r, cy+Math.sin(a)*r, TOP, .06, r*6.5/parts, h, color, a); } };
+  // chunky wooden unit: feet, cabinet, thick top and a drawer facing the floor
+  const unit = (side,top,edge) => {
+    [-.4,.4].forEach(a => [-.4,.4].forEach(b => cube(cx+a,cy+b,0, .14,.14,.2, edge)));
+    cube(cx,cy,.14, .86,.86,.54, side);
+    cube(cx,cy,.68, .965,.965,.08, edge);
+    cube(cx,cy,.76, .89,.89,.04, top);
+  };
+  if (ch === 'O' || ch === 'G') unit('#8e1f1a', '#c9372c', '#a82a22');
+  else if (prep) unit('#9a5426', (x+y)%2 ? '#eba35c' : '#e49852', '#c47934');
+  else unit('#8a4a20', '#e09550', '#b86a30');
+  if (!prep) {  // drawer front and handle on the side that faces into the kitchen
+    const dx = x === 0 ? 1 : x === cols-1 ? -1 : 0, dy = dx ? 0 : y === 0 ? 1 : -1;
+    cube(cx+dx*.44, cy+dy*.44, .26, dx ? .03 : .6, dy ? .03 : .6, .3, ch === 'O' || ch === 'G' ? '#7a1915' : '#7a3f1a');
+    cube(cx+dx*.47, cy+dy*.47, .46, dx ? .04 : .24, dy ? .04 : .24, .05, '#c4ccd1');
+  }
+  if (CRATES[ch]) {  // ingredient tray
+    cube(cx,cy,TOP, .76,.76,.008, '#3a1a0e');
+    [[0,-.39,.86,.09],[0,.39,.86,.09],[-.39,0,.09,.69],[.39,0,.09,.69]].forEach(([a,b,sx,sy]) => cube(cx+a,cy+b,TOP, sx,sy,.15, '#b06a3c'));
+    [[-.15,-.15],[.16,-.1],[-.04,.14]].forEach(([a,b]) => food(CRATES[ch],'raw',cx+a,cy+b,TOP+.01,.72));
+  } else if (ch === 'K') {  // grey board with a kitchen knife
+    cube(cx,cy-.03,TOP, .76,.62,.035, '#c9cfd2');
+    cube(cx-.3,cy-.03,TOP+.036, .06,.2,.004, '#7d878d');
+    if (chopTiles[x+','+y] === undefined) {  // the knife is in the chef's hand while chopping
+      cube(cx-.09,cy+.35,TOP, .34,.085,.025, '#f1f5f7');
+      shape('tri', cx-.31,cy+.35,TOP+.001, .085,.11,.024, '#f1f5f7', -Math.PI/2);
+      cube(cx+.2,cy+.35,TOP, .25,.09,.06, '#6e2a1c');
+      [.14,.26].forEach(d => disc(cx+d,cy+.35,TOP+.06, .018,.006, '#d9dfe2'));
+    }
+  } else if (ch === 'G') {  // grill pan on a red burner
+    disc(cx,cy-.03,TOP, .4,.012, '#2b2f33');
+    disc(cx,cy-.03,TOP+.012, .35,.02, '#15181a');
+    [-.2,-.07,.06,.19].forEach(d => { cube(cx,cy+d-.02,TOP+.033, .54,.035,.012, '#58636a'); cube(cx,cy+d+.045,TOP+.033, .46,.02,.004, '#e8572a'); });
+    cube(cx+.34,cy+.3,TOP+.01, .3,.08,.05, '#7a4126', .75);
+    disc(cx-.34,cy+.35,TOP, .065,.07, '#14181a'); cube(cx-.34,cy+.35,TOP+.071, .09,.022,.006, '#e8ecee', .6);
+  } else if (ch === 'O') {  // deep pot of hot oil on a red burner
+    disc(cx,cy,TOP, .4,.012, '#22272a');
+    disc(cx,cy,TOP+.012, .35,.025, '#e6a012');
+    [[-.19,-.12],[.2,.08],[-.08,.21],[.1,-.21]].forEach(([a,b]) => disc(cx+a,cy+b,TOP+.038, .03,.004, '#ffd35c'));
+    ring(.37, .17, '#b9c3c9', 20);
+    [-1,1].forEach(s => cube(cx+s*.44,cy,TOP+.1, .09,.24,.05, '#4b555b'));
+    disc(cx-.37,cy+.37,TOP, .06,.07, '#14181a');
+  } else if (ch === 'P') {  // stack of plates
+    [0,1,2,3].forEach(n => { disc(cx,cy-.04,TOP+n*.06, .36,.03, '#c7d2d6'); disc(cx,cy-.04,TOP+n*.06+.03, .33,.024, '#ffffff'); });
+    disc(cx,cy-.04,TOP+.235, .22,.004, '#dfe7ea');
+  } else if (ch === 'X') {  // green bin with a steel hatch
+    const bx = cx, by = cy-.04, RIM = TOP+.285;
+    cube(bx+.06,by+.08,TOP+.002, 1.0,1.0,.004, '#000000', 0, .22);              // shadow under the bin
+    disc(bx,by,TOP, .44,.035, '#2a3a20');                                       // dark foot
+    disc(bx,by,TOP+.035, .41,.25, '#3d5230');                                   // body
+    [.09,.18].forEach(h => disc(bx,by,TOP+h, .43,.03, '#51703d'));              // raised ribs
+    disc(bx,by,RIM+.004, .36,.004, '#0d1012');                                  // dark hole
+    for (let n = 0; n < 32; n++) {                                              // open rim: thick top edge and inner wall
+      const a = n/32*Math.PI*2, c = Math.cos(a), d = Math.sin(a);
+      cube(bx+c*.415,by+d*.415,RIM, .085,.1,.06, '#5d7e46', a);
+      cube(bx+c*.35,by+d*.35,RIM, .03,.1,.05, '#1a2116', a);
+    }
+  } else if (ch === 'V') {  // steel pass with heat lamps and an arrow toward the customer
+    cube(cx,cy,TOP, .92,.92,.012, '#5f6970');
+    cube(cx,cy,TOP+.012, .74,.82,.012, '#d5dce0');
+    shape('tri', cx,cy-.05,TOP+.026, .42,.34,.004, '#2c353a', 0);
+    cube(cx,cy+.2,TOP+.026, .16,.18,.004, '#2c353a');
+    [-1,1].forEach(s => { shape('dome', cx+s*.34,cy-.34,TOP+.03, .12,.12,.12, '#b52a20'); disc(cx+s*.34,cy-.34,TOP+.15, .025,.04, '#d9dfe2'); });
+  } else if (x === cols-1 && y === rows-1) {  // sink, in a corner for decoration
+    cube(cx,cy,TOP, .86,.74,.05, '#aeb8be');
+    cube(cx-.15,cy+.03,TOP+.05, .44,.48,.006, '#2f93c9'); cube(cx-.2,cy-.04,TOP+.056, .17,.045,.003, '#8fd0ee');
+    [-.14,-.02,.1,.22].forEach(d => cube(cx+.24,cy+d,TOP+.05, .22,.04,.014, '#7e8a91'));
+    disc(cx-.15,cy-.3,TOP+.05, .05,.15, '#6d787f'); cube(cx-.15,cy-.18,TOP+.17, .07,.28,.05, '#c6ced3');
+  } else if (!prep && x === 0 && y === 0) {  // fire extinguisher, lying in a corner
+    ball(cx,cy+.04,TOP+.15, .17,.3,.15, '#c8271d'); cube(cx,cy+.05,TOP+.28, .22,.14,.025, '#f1e9dc');
+    cube(cx,cy-.31,TOP+.13, .12,.12,.08, '#8f989e'); cube(cx+.14,cy-.34,TOP+.17, .24,.05,.04, '#22282c', -.35);
+  }
+}
+
+/* ---------- chopping animation ---------- */
+let chopTiles = {};            // "x,y" of boards being chopped on -> how high the knife is (0 down, 1 up)
+const chopLift = c => .5 + .5*Math.sin(c*Math.PI*2*3);   // three chops a second
+const chopPrev = [1,1], bits = [];
+const CHEF_TILT = 75;   // degrees the head leans back in the game, so the face looks up at the camera with the hat behind it
+const BIT_COLORS = { lettuce:['#8cc53f','#639f2e'], tomato:['#d6412c','#f0644a'], potato:['#f0dc94','#dcc070'], meat:['#d9606a','#c24a58'] };
+function knife(x,y,z,turn) {
+  const c = Math.cos(turn), s = Math.sin(turn), h = (z-.86)*.5;
+  cube(x+c*.29+h, y+s*.29+h, .87, .34,.1,.004, '#000000', turn, .28);   // shadow, drifts away as the knife lifts
+  cube(x+c*.29, y+s*.29, z, .34,.1,.025, '#f1f5f7', turn);
+  cube(x+c*.3, y+s*.3, z+.026, .28,.03,.004, '#c4ced3', turn);
+  shape('tri', x+c*.51, y+s*.51, z+.001, .1,.11,.024, '#f1f5f7', turn+Math.PI/2);
+  cube(x,y,z, .25,.1,.06, '#6e2a1c', turn);
+  [-.07,.07].forEach(d => disc(x+c*d, y+s*d, z+.06, .018,.006, '#d9dfe2'));
+}
+function hitBoard(x,y,item) {   // little pieces jump when the knife lands
+  const pal = BIT_COLORS[item && item.k] || BIT_COLORS.lettuce;
+  for (let n = 0; n < 5; n++) {
+    const a = Math.random()*Math.PI*2, v = .5 + Math.random()*1.1;
+    bits.push({ x:x+Math.cos(a)*.08, y:y+Math.sin(a)*.08, z:0, vx:Math.cos(a)*v, vy:Math.sin(a)*v, vz:1.6 + Math.random()*1.6, t:.6, c:pal[n%2], r:Math.random()*6 });
+  }
+}
+function moveBits(dt) {
+  for (let i = bits.length-1; i >= 0; i--) {
+    const b = bits[i];
+    b.t -= dt; b.vz -= 9*dt; b.x += b.vx*dt; b.y += b.vy*dt; b.z += b.vz*dt;
+    if (b.t <= 0 || b.z < 0) { bits.splice(i,1); continue; }
+    cube(b.x, b.y, TOP+.05+b.z, .045,.045,.03, b.c, b.r + b.t*8);
+  }
+}
+
+function chef(p,n,x,y,walk,chop) {
+  const girl = p.g !== 'm', mark = n ? '#ff5a3d' : '#2f9dff', a = Math.atan2(p.fy,p.fx);
+  const WHITE = '#f7f9fa', CREAM = '#eceff1', BLACK = '#1d1d22', SKIN = '#f6cfa8', HAIR = '#1c1620', BROWN = '#8a5a46';
+  // f = distance forward, s = distance to the side
+  const at = (f,s) => [x + p.fx*f - p.fy*s, y + p.fy*f + p.fx*s];
+  // head parts lean back from the neck in the game, so the face turns up toward the camera
+  const lean = fn => {
+    if (previewing) return fn();
+    const old = tilt; tilt = { ang:CHEF_TILT*Math.PI/180, px:x, py:y, pz:.62, ax:p.fy, ay:-p.fx };
+    fn(); tilt = old;
+  };
+  const tcube = (...r) => lean(() => cube(...r)), tball = (...r) => lean(() => ball(...r));
+  const tdisc = (...r) => lean(() => disc(...r)), tshape = (...r) => lean(() => shape(...r));
+  if (!previewing) disc(x+.09,y+.12,.012, .38,.004, '#000000', .22);
+  const swing = Math.sin(walk*9)*.2, bob = walk ? Math.abs(Math.sin(walk*9))*.05 : 0, LEG = girl ? '#555a62' : BLACK;   // legs swing, body bobs while walking
+  [-1,1].forEach(s => {   // tights or trousers, brown shoes
+    const lift = walk ? Math.max(0, Math.sin(walk*9 + (s > 0 ? 0 : Math.PI)))*.05 : 0;   // the stepping foot comes up
+    cube(...at(swing*s+.04,.15*s), .01+lift, .24,.15,.13, LEG, a);
+    cube(...at(swing*s+.17,.15*s), .01+lift, .13,.14,.15, BROWN, a);
+  });
+  if (girl) disc(x,y,.08, .3,.2, CREAM);   // the long coat flares out over the legs
+  const rawShape = shape;
+  {   // everything above the legs bobs up and down together
+  const shape = (k,x_,y_,z_,...r) => rawShape(k,x_,y_,z_+bob,...r);
+  const cube = (...r) => shape('box', ...r), disc = (x_,y_,z_,r,h,color,alpha) => shape('cyl', x_,y_,z_, r,r,h, color, 0, alpha);
+  const ball = (x_,y_,z_,rx,ry,rz,color) => shape('ball', x_,y_,z_, rx,ry,rz, color);
+  const lean = fn => { const old = tilt; tilt = { ang:CHEF_TILT*Math.PI/180, px:x, py:y, pz:.62+bob, ax:p.fy, ay:-p.fx }; fn(); tilt = old; };
+  const tcube = (...r) => lean(() => cube(...r)), tball = (...r) => lean(() => ball(...r));
+  const tdisc = (...r) => lean(() => disc(...r)), tshape = (...r) => lean(() => shape(...r));
+  disc(x,y,.14, girl ? .25 : .27, .4, WHITE);
+  shape('ball', x,y,.54, girl ? .26 : .29, girl ? .37 : .41, .17, WHITE, a);
+  cube(...at(.21,0), .2, .08,.28,.34, WHITE, a);
+  [.6,.48,.36,.24].forEach(z => [-1,1].forEach(s => ball(...at(.26,.07*s), z, .03,.03,.03, BLACK)));   // double row of buttons
+  disc(x,y,.66, .16,.05, WHITE); disc(x,y,.71, .165,.012, mark);                                     // collar with coloured piping
+  const arm = (from,hx,hy,hz) => {   // white sleeve with a pale cuff, from the shoulder to a hand
+    const dx = hx-from[0], dy = hy-from[1], len = Math.hypot(dx,dy) || 1, ang = Math.atan2(dy,dx), zz = (.56+hz)/2-.05;
+    cube((from[0]+hx)/2, (from[1]+hy)/2, zz, len+.12,.12,.11, WHITE, ang);
+    cube(hx-dx/len*.1, hy-dy/len*.1, zz, .09,.13,.12, CREAM, ang);
+    ball(hx,hy,hz, .09,.09,.08, SKIN);
+  };
+  if (chop) {
+    // d = how far ahead the board is, e = how far it is to the side
+    const {lift,bx,by,prog} = chop, d = (bx-x)*p.fx + (by-y)*p.fy, e = -(bx-x)*p.fy + (by-y)*p.fx;
+    const hz = .9 + .22*lift, reach = Math.min(d-.26+.06*(1-lift), .44), hand = at(reach, Math.max(-.2, Math.min(.2, e + (prog-.5)*.3)));
+    arm(at(.1,-.3), ...at(Math.min(d-.1,.38), Math.max(-.3, Math.min(-.14, e-.26-.02*lift))), .92);       // left hand steadies the food
+    arm(at(.1,.3), hand[0], hand[1], hz+.1);                  // right hand swings the knife
+    knife(hand[0], hand[1], hz+bob, a + (lift-.5)*.3);
+    ball(hand[0], hand[1], hz+.1, .09,.09,.08, SKIN);
+  } else [-1,1].forEach(s => {
+    if (p.hold) arm(at(0,.32*s), ...at(.3,.24*s), .8);          // elbows bent, carrying the plate
+    else arm(at(0,.33*s), ...at(.1 - swing*s*1.3,.39*s), .5);   // arms swing opposite to the legs
+  });
+
+  // ---- head
+  tball(...at(.06,0), .82, .24,.24,.22, SKIN);
+  [-1,1].forEach(s => tball(...at(.05,.235*s), .8, .04,.05,.05, SKIN));            // ears
+  if (girl) {
+    tball(...at(-.03,0), .93, .25,.25,.17, HAIR);                                  // dark hair over the top and back
+    tball(...at(.12,0), .86, .265,.265,.2, HAIR);                                  // hair covers the side that faces the camera
+    tball(...at(-.16,.23), .72, .09,.09,.1, HAIR); tball(...at(-.2,.25), .6, .08,.08,.1, HAIR);  // ponytail
+  } else {
+    tball(...at(-.02,0), .94, .25,.25,.16, HAIR);
+    tball(...at(.12,0), .86, .265,.265,.2, HAIR);                                  // hair covers the side that faces the camera
+    [-1,1].forEach(s => tball(...at(.04,.225*s), .86, .05,.04,.09, HAIR));         // sideburns
+  }
+  // tall chef hat: white band, puffy top, and a coloured bow (ribbon for the boy)
+  tdisc(...at(-.1,0), .98, .2,.3, WHITE);
+  tdisc(...at(-.1,0), 1.1, .205,.03, mark);
+  if (girl) {
+    tball(...at(-.06,.205), 1.14, .035,.035,.035, mark);
+    [-1,1].forEach(s => tcube(...at(-.06,.205+.04*s), 1.13, .07,.03,.022, mark, a + s*.5));
+  }
+  for (let i = 0; i < 8; i++) { const r = i/8*Math.PI*2; tball(...at(-.1+Math.cos(r)*.18, Math.sin(r)*.18), 1.3, .11,.11,.1, i%2 ? WHITE : CREAM); }
+  tshape('dome', ...at(-.1,0), 1.32, .22,.22,.15, WHITE, a);
+  tball(...at(-.1,0), 1.42, .15,.15,.09, CREAM);
+  if (p.hold) drawItem(p.hold, ...at(.52,0), .86+bob, .85);
+  }
+}
+
+// skin, shirt, hair, hairstyle
+const LOOKS = [
+  ['#e8b48c','#7a4fb5','#241a17','long'], ['#b9805a','#2f9e6b','#15100e','short'], ['#f4cba8','#e0739b','#8a4b22','bun'],
+  ['#8d5a3b','#f09a2a','#100c0b','short'], ['#d9a47c','#3f6fd1','#33343c','cap'], ['#efc29c','#c9433f','#4a2c1a','pigtail']
+];
+const LOW = 0.3;  // an order bar turns red below this, and the customer gets angry
+function customer(look,x,y,angry,time,walk) {
+  let [skin,shirt,hair,style] = LOOKS[look];
+  if (angry) skin = '#ec6a50';
+  disc(x+.08,y+.1,.012, .36,.004, '#000000', .2);
+  const step = walk ? Math.sin(walk*13) : 0, bob = walk ? Math.abs(step)*.05 : 0;   // legs swing, body bobs while walking in or out
+  [-1,1].forEach(s => cube(x+s*.13,y+.04+step*s*.14,.01+(walk ? Math.max(0, step*s)*.05 : 0), .15,.24,.13, '#33384a'));
+  const rawShape = shape;
+  {
+  const shape = (k,x_,y_,z_,...r) => rawShape(k,x_,y_,z_+bob,...r);
+  const cube = (...r) => shape('box', ...r), disc = (x_,y_,z_,r,h,color,alpha) => shape('cyl', x_,y_,z_, r,r,h, color, 0, alpha);
+  const ball = (x_,y_,z_,rx,ry,rz,color) => shape('ball', x_,y_,z_, rx,ry,rz, color);
+  disc(x,y,.14, .23,.42, shirt);
+  ball(x,y,.57, .35,.24,.17, shirt);
+  [-1,1].forEach(s => {
+    // angry customers wave their fists
+    const wave = angry ? Math.sin(time*16 + s*1.5)*.13 : 0, reach = angry ? .45 : .29;
+    if (angry) cube(x+s*.36, y+.2+wave/2, .56, .11,.36,.11, shirt, -s*.45);
+    else cube(x+s*.3, y+.04, .5, .11,.22,.11, shirt);
+    ball(x+s*(angry ? .45 : .3), y+(angry ? .3+wave : .17), angry ? .85 : .52, angry ? .11 : .08, angry ? .11 : .08, .08, skin);
+  });
+  // faceless head, tilted back like the chef
+  const hy = y+.03, K = .92, dz = .08, a = Math.PI/2, old = tilt;
+  tilt = { ang:CHEF_TILT*Math.PI/180, px:x, py:hy, pz:.7+bob, ax:1, ay:0 };
+  const at = (f,s) => [x - s*K, hy + f*K];
+  ball(x,hy,.9, .22,.22,.21, skin);
+  [-1,1].forEach(s => ball(...at(.05,.235*s), .8+dz, .04,.05,.05, skin));                 // ears
+  ball(...at(.12,0), .9+.04, .26,.26,.2, hair);   // hair covers the side that faces the camera
+  if (style === 'cap') { ball(x,y-.03,1.02, .23,.21,.14, hair); cube(x,y+.15,1.04, .26,.14,.03, hair); }
+  else {
+    ball(x,y-.06,1.0, .235,.19,.16, hair);
+    if (style === 'long') { [-1,1].forEach(s => ball(x+s*.19,y,.82, .09,.14,.24, hair)); ball(x,y-.17,.78, .2,.11,.26, hair); }
+    if (style === 'bun') ball(x,y-.2,1.13, .11,.11,.1, hair);
+    if (style === 'pigtail') [-1,1].forEach(s => ball(x+s*.25,y-.02,.97, .1,.1,.1, hair));
+  }
+  tilt = old;
+  }
+  if (angry) [-1,1].forEach(s => { const up = (time*1.4 + (s+1)/4) % 1; ball(x+s*(.3+up*.12), y-.05-up*.2, 1.05, .05+up*.04, .05+up*.04, .04, '#f4f4f4'); });  // steam
+}
+// where each customer stands right now (they walk in, wait, then walk out)
+function visitors() {
+  const list = S.orders.map(o => {
+    const age = o.max - o.t, angry = o.t/o.max < LOW, shake = angry ? Math.sin(age*26)*.04 : 0;
+    return { o, angry, time:age, walk:age < 1 ? age : 0, look:o.look, x:SEAT_X + o.seat + .5 + shake, y:-.45 - Math.max(0, 1-age)*1.7 };
+  });
+  S.gone.forEach(g => {
+    const age = 1.8 - g.t;
+    list.push({ g, angry:!g.happy, time:age, walk:age > .7 ? age : 0, look:g.look, x:SEAT_X + g.seat + .5 - Math.max(0, age-.7)*1.6, y:-.45 - Math.max(0, age-.7)*.9 });
+  });
+  return list;
+}
+function dining() {
+  cube(5.5,-1.5,-.075, 11,3.1,.05, '#4a2c1c');
+  const WOOD = ['#94603f','#a06a45','#8a5738','#9b6641'];
+  for (let x = 0; x < 11; x++) [-1,-2,-3].forEach(y => cube(x+.5,y+.5,-.05, .98,.94,.05, WOOD[((x*3 - y*5) % 4 + 4) % 4]));   // wooden planks
+  [.55, 6.35].forEach(x => disc(x+.16,-.62+.2,.003, .38,.004, '#000000', .22));
+  [2.1, 4.5].forEach(x => disc(x+.18,-.65+.22,.003, .62,.004, '#000000', .2));
+  [.55, 6.35].forEach(x => { disc(x,-.62,0, .27,.35, '#7b4a32'); [[0,0,.3],[-.2,.12,.18],[.2,-.1,.2],[.05,.2,.16]].forEach(([a,b,r]) => ball(x+a,-.62+b,.55, r,r,r*.8, r > .25 ? '#3f8a45' : '#59a955')); });
+  [2.1, 4.5].forEach(x => {
+    disc(x,-.65,0, .08,.5, '#4c3426'); disc(x,-.65,.5, .46,.07, '#f1e3c4'); disc(x,-.65,.58, .09,.16, '#d8493a');
+    [-.72,.72].forEach(d => disc(x+d,-.65,0, .2,.34, '#6b4a35'));
+  });
+}
+
+/* flat text and bars, placed on top of the 3D picture */
+function angerMark(x,y) {
+  const [px,py] = spot(x,y,1.2);
+  ui.lineCap = 'round';
+  [['#ffffff',11],['#d81f10',6]].forEach(([color,width]) => {
+    ui.strokeStyle = color; ui.lineWidth = width;
+    [[-1,-1],[1,-1],[1,1],[-1,1]].forEach(([a,b]) => { ui.beginPath(); ui.moveTo(px+a*19,py+b*6); ui.quadraticCurveTo(px+a*6,py+b*6, px+a*6,py+b*19); ui.stroke(); });
+  });
+}
+const ui = $('overlay').getContext('2d');
+function spot(x,y,z) {
+  const dy = y-MID, ye = dy*Math.cos(SLANT) - z*Math.sin(SLANT), ze = dy*Math.sin(SLANT) + z*Math.cos(SLANT);
+  const k = (CAM-REF)/(CAM-ze);
+  return [(1 + (x-5.5)/HW*k)*W/2, (1 + ye/HH*k)*H/2];
+}
+function box(x,y,w,h,r,color) { ui.fillStyle = color; ui.beginPath(); ui.roundRect(x,y,w,h,r); ui.fill(); }
+function label(text,x,y,color,size) {
+  ui.font = '700 '+size+'px Fredoka, sans-serif'; ui.textAlign = 'center'; ui.textBaseline = 'middle';
+  ui.fillStyle = color; ui.fillText(text,x,y);
+}
+function tag(text,x,y,z,color,size,back) {
+  const [px,py] = spot(x,y,z);
+  ui.font = '700 '+size+'px Fredoka, sans-serif';
+  const w = ui.measureText(text).width + 18;
+  box(px-w/2, py-size*.72, w, size*1.44, size*.5, back || '#14282cd9'); label(text,px,py+1,color,size);
+}
+function progress(x,y,v,color) { const [px,py] = spot(x,y+.38,TOP+.1); box(px-46,py,92,16,8,'#10252a'); box(px-42,py+4,84*Math.min(1,v),8,4,color); }
+
+// Small pictures for the order cards, made once with the same 3D models as the game.
+const pics = {}, photos = {};
+function makePics() {
+  const photo = (name, half, paint) => {
+    gl.viewport(0,0,gl.canvas.width,gl.canvas.height); gl.clearColor(0,0,0,0); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+    gl.uniform4f(loc.cam, CAM, 0, half*W/H, half); gl.uniform1f(loc.mid, 3.5); gl.uniform1f(loc.slant, 0); gl.uniform1f(loc.fx, 0);
+    paint(5.5,3.5);
+    const c = document.createElement('canvas'); c.width = c.height = 160;
+    c.getContext('2d').drawImage($('view'), (gl.canvas.width-gl.canvas.height)/2, 0, gl.canvas.height, gl.canvas.height, 0, 0, 160, 160);
+    pics[name] = c.toDataURL();
+    (photos[name] = new Image()).src = pics[name];
+  };
+  for (const r in RECIPES) photo(r, .39, (x,y) => drawItem({k:'plate', c:RECIPES[r].need}, x,y,0,1));
+  for (const n in PARTS) photo('part-'+n, .29, (x,y) => food(PARTS[n].k, PARTS[n].s, x,y,0,1));
+}
+
+const legs = [ {walk:0}, {walk:0} ];
+function draw() {
+  if (!gl) return;
+  if (!prog) setup3d();
+  bound = null;
+  if (!pics.salad) makePics();
+  gl.viewport(0,0,gl.canvas.width,gl.canvas.height); gl.clearColor(.09,.1,.12,1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+  gl.uniform4f(loc.cam, CAM, REF, HW, HH); gl.uniform1f(loc.mid, MID); gl.uniform1f(loc.slant, SLANT); gl.uniform1f(loc.fx, 1);
+  ui.setTransform(gl.canvas.width/W,0,0,gl.canvas.height/H,0,0); ui.clearRect(0,0,W,H);
+  { const g = ui.createRadialGradient(W/2,H/2,H*.38, W/2,H/2,H*.82); g.addColorStop(0,'rgba(40,20,0,0)'); g.addColorStop(1,'rgba(30,12,0,.34)'); ui.fillStyle = g; ui.fillRect(0,0,W,H); }   // soft warm vignette
+  const clock = performance.now()/1000, dt = Math.min(.05, clock - (draw.last || clock)); draw.last = clock;
+  chopTiles = {};
+  if (S) S.players.forEach((p,n) => { if (p.chopping) { const t = target(p); chopTiles[t.x+','+t.y] = chopLift(clock + n*.37); } });
+  cube(5.5,3,-.2, 11.6,12.6,.15, '#2b2f36');
+  cube(.45,3,.003, .9,12.2,.004, '#000000', 0, .2); cube(5.5,-2.7,.003, 11,.6,.004, '#000000', 0, .16);   // walls shade the floor beside them
+  [[-.2,3,.4,12.8],[11.2,3,.4,12.8],[5.5,-3.2,11.8,.4],[5.5,9.2,11.8,.4]].forEach(([a,b,sx,sy]) => {   // teal walls around the room
+    cube(a,b,0, sx,sy,.55, '#1d93b8'); cube(a,b,.55, sx,sy,.05, '#3bc6ec');
+  });
+  dining();
+  MAP.forEach((row,y) => [...row].forEach((ch,x) => {
+    cube(x+.5,y+.5,-.05, .97,.97,.05, (x+y)%2 ? '#8598b5' : '#7789a8');
+    if (ch !== '.') station(ch,x,y);
+  }));
+  // small diamonds where tiles meet turn the squares into octagons
+  for (let x = 1; x < MAP[0].length; x++) for (let y = 1; y < MAP.length; y++) {
+    cube(x,y,-.049, .34,.34,.05, '#4c5f82', Math.PI/4);
+    cube(x,y,-.048, .26,.26,.051, '#a3b5d0', Math.PI/4);
+  }
+  if (S) {
+    visitors().forEach(v => customer(v.look, v.x, v.y, v.angry, v.time, v.walk));
+    for (const key in S.tiles) {
+      const [x,y] = key.split(',').map(Number);
+      const lf = chopTiles[key], hit = lf === undefined ? 0 : Math.max(0, .3-lf)/.3;   // food shudders when the knife lands
+      drawItem(S.tiles[key], x+.5 + hit*Math.sin(clock*90)*.014, y+.5, TOP+.05, 1 - hit*.05);
+    }
+    if (!shown || shown.length !== S.players.length) shown = S.players.map(p => ({x:p.x,y:p.y}));
+    S.players.forEach((p,n) => {
+      const v = shown[n], ease = mode === 'guest' ? 0.35 : 1, ox = v.x, oy = v.y;
+      v.x += (p.x-v.x)*ease; v.y += (p.y-v.y)*ease;
+      const moved = Math.hypot(v.x-ox, v.y-oy);
+      legs[n].walk = moved > .002 ? legs[n].walk + moved*1.3 : 0;
+      if (n === me) {
+        const t = target(p), color = n ? '#ff5a3d' : '#2f9dff';
+        if (tileAt(t.x,t.y) !== '.') [[.5,.04,1,.08],[.5,.96,1,.08],[.04,.5,.08,.84],[.96,.5,.08,.84]].forEach(([a,b,sx,sy]) => cube(t.x+a,t.y+b,TOP+.001, sx,sy,.03, color));
+      }
+      let chop = null;
+      if (p.chopping) {
+        const t = target(p), item = S.tiles[t.x+','+t.y], lift = chopLift(clock + n*.37);
+        if (chopPrev[n] > .2 && lift <= .2) hitBoard(t.x+.5, t.y+.5, item);
+        chopPrev[n] = lift;
+        chop = { lift, bx:t.x+.5, by:t.y+.5, prog:item ? item.p : .5 };
+      } else chopPrev[n] = 1;
+      chef(p,n,v.x,v.y,legs[n].walk,chop);
+    });
+  }
+  moveBits(dt);
+  const names = { P:'PLATES', X:'TRASH', V:'SERVE', O:'FRYER', G:'GRILL' };
+  STATIONS.forEach(t => {
+    const text = CRATES[t.ch] ? CRATES[t.ch].toUpperCase() : names[t.ch];
+    if (text && !(S && S.tiles[t.x+','+t.y])) tag(text, t.x+.5, t.y+.86, TOP+.2, '#fff', 22);
+  });
+  if (!S) return;
+  for (const key in S.tiles) {
+    const [x,y] = key.split(',').map(Number), i = S.tiles[key], cx = x+.5, cy = y+.5;
+    const cooker = COOK[tileAt(x,y)];
+    if (cooker && i.k !== 'plate') {
+      if (i.s === 'burnt') tag('BURNT', cx, cy-.36, TOP+.2, '#ff8a70', 22);
+      else progress(cx,cy,i.p, i.s === 'chopped' ? '#ffc53d' : '#e5533d');
+      if (i.s === cooker.done) tag('READY', cx, cy-.36, TOP+.2, '#9dffb0', 22);
+    } else if (i.p) progress(cx,cy,i.p,'#57d68d');
+  }
+  visitors().forEach(({o,g,x,y,angry}) => {
+    if (angry) angerMark(x+.34, y-.22);
+    if (g) return tag(g.happy ? 'Thanks!' : 'Too slow!', x, y-.55, 1.2, '#fff', 26, g.happy ? '#1f7a4d' : '#c43d29');
+    const [px,py] = spot(SEAT_X + o.seat + .5, y-.82, 1), f = Math.max(0, o.t/o.max), low = f < LOW;
+    box(px-56,py-56,112,112,30, low ? '#e5533d' : '#14282c'); box(px-51,py-51,102,102,26,'#ffffff');
+    box(px-9,py+50,18,14,4, low ? '#e5533d' : '#14282c');
+    if (photos[o.r] && photos[o.r].complete) ui.drawImage(photos[o.r], px-45,py-50,90,90);
+    box(px-38,py+37,76,9,4,'#cfe0dc'); box(px-38,py+37,76*f,9,4, low ? '#e5533d' : '#2f9e6b');
+  });
+  S.players.forEach((p,n) => {
+    const v = shown[n];
+    tag(p.name, v.x, v.y-.48, 1.2, '#fff', 20, n ? '#c43d29' : '#1c63a3');
+    if (p.chopping) tag('chop!', v.x, v.y+.5, 1.2, '#ffe08a', 22);
+  });
+  if (S.note) { const [px,py] = spot(5.5,6.5,TOP); box(px-330,py-32,660,64,32,'#14282ce6'); label(S.note,px,py+2,'#fff',32); }
+}
+
+let lastOrders = '', youColor = null;
+const textNow = {};
+function setText(id, t) { if (textNow[id] !== t) { textNow[id] = t; $(id).textContent = t; } }
+function hud() {
+  if (!S) return;
+  const s = Math.ceil(S.time);
+  setText('time', Math.floor(s/60) + ':' + String(s%60).padStart(2,'0') + ' · ' + diffOf().name);
+  if (S.diff !== shownDiff) { shownDiff = S.diff; showGoals(); }
+  setText('score', 'Earnings ₱' + S.score);
+  setText('you', 'You: ' + S.players[me].name);
+  if (youColor !== me) { youColor = me; $('you').style.color = me ? '#ff8a70' : '#7cc0ff'; }
+  const key = S.orders.map(o => o.id + o.r + o.seat).join();
+  if (key !== lastOrders) {
+    lastOrders = key;
+    $('orders').innerHTML = [...S.orders].sort((a,b) => a.seat-b.seat).map(o => {
+      const r = RECIPES[o.r], parts = r.need.map(k => `<img src="${pics['part-'+k]||''}" alt="${PARTS[k].name}" title="${PARTS[k].name}">`).join('');
+      return `<div class="order" style="grid-row:1;grid-column:${o.seat+1}"><img class="dish" src="${pics[o.r]||''}" alt="${r.name} picture"><b>${r.name}</b><small>${r.hint}</small><div class="parts">${parts}</div><div class="bar"><i></i></div></div>`;
+    }).join('');
+  }
+  const bySeat = [...S.orders].sort((a,b) => a.seat-b.seat);
+  [...$('orders').children].forEach((card,n) => {
+    const o = bySeat[n], f = Math.max(0, o.t/o.max), bar = card.querySelector('.bar');
+    const w = Math.round(f*100) + '%';
+    if (bar.dataset.w !== w) { bar.dataset.w = w; bar.classList.toggle('low', f < LOW); bar.firstChild.style.width = w; }
+  });
+  const GOALS = goals(), stars = GOALS.filter(g => S.score >= g).length;
+  // the bar has one equal section for each star
+  const from = stars ? GOALS[stars-1] : 0;
+  const fw = (stars < 3 ? (stars + (S.score-from)/(GOALS[stars]-from))/3*100 : 100).toFixed(1) + '%';
+  if (textNow.fill !== fw) { textNow.fill = fw; $('fill').style.width = fw; }
+  [...$('marks').children].forEach((m,n) => m.classList.toggle('won', n < stars));
+  $('over').hidden = S.phase !== 'over';
+  if (S.phase === 'over') {
+    $('result').textContent = `${S.served} dishes served. You earned ₱${S.score}, including ₱${S.tips || 0} in tips.`;
+    $('stars').innerHTML = [0,1,2].map(n => n < stars ? '<b>★</b>' : '★').join('');
+    $('stars').setAttribute('aria-label', `${stars} of 3 stars`);
+    $('next').textContent = stars < 3 ? `Earn ₱${GOALS[stars]} to get ${stars+1} star${stars ? 's' : ''}.` : 'Perfect round! You got all 3 stars.';
+    $('again').hidden = mode === 'guest';
+  }
+}
+function frame() { draw(); hud(); requestAnimationFrame(frame); }
+
+/* ---------- online connection ---------- */
+function status(text) { $('status').textContent = text; }
+function showScreen(name) {
+  ['menu','lobby','game'].forEach(id => $(id).hidden = id !== name);
+  if (name === 'menu' && document.fullscreenElement) { try { document.exitFullscreen(); } catch (e) {} }
+  $('leave').hidden = name === 'menu';
+  layout();
+}
+function newRound() { shown = null; bot = { order:null, wait:1, stuck:0, dodge:null, last:'' }; S = newState(); }
+function startHost(kind) {
+  mode = kind; me = 0; newRound(); showScreen('game');
+  clearInterval(loop);
+  let last = performance.now(), sent = 0;
+  loop = setInterval(() => {
+    const now = performance.now(), dt = Math.min(0.1, (now-last)/1000); last = now;
+    readLocal(); if (mode === 'bot') botThink(dt); step(dt);
+    if (conn && conn.open && now - sent > 50) { conn.send({type:'state', s:S}); sent = now; }
+  }, 1000/60);
+}
+function reset(message) {
+  clearInterval(loop);
+  const old = peer; peer = null; conn = null; mode = null; S = null; shown = null;
+  if (old) old.destroy();
+  inputs.forEach(i => Object.assign(i, {dx:0,dy:0,chop:false}));
+  showScreen('menu'); status(message || '');
+}
+function makePeer(id) {
+  if (!window.Peer) { status('The online library did not load. Check your internet, then reload.'); return null; }
+  const p = id ? new Peer(id) : new Peer();
+  p.on('disconnected', () => { if (p === peer && !p.destroyed) setTimeout(() => { if (p === peer && !p.destroyed && p.disconnected) p.reconnect(); }, 1500); });
+  p.on('error', e => {
+    if (p !== peer) return;
+    if (e.type === 'peer-unavailable') reset('No kitchen has that code. Check it and try again.');
+    else if (e.type === 'unavailable-id') { reset(); createKitchen(); }
+    else if (!conn || !conn.open) reset('Could not connect (' + e.type + '). Try again or use another network.');
+  });
+  return p;
+}
+function createKitchen() {
+  const letters = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  const code = Array.from({length:5}, () => letters[Math.floor(Math.random()*letters.length)]).join('');
+  const p = makePeer(PREFIX + code); if (!p) return;
+  peer = p; mode = 'host'; status('Opening your kitchen…'); showScreen('lobby');
+  $('code').textContent = '…';
+  p.on('open', () => {
+    if (p !== peer || (conn && conn.open)) return;
+    $('code').textContent = code;
+    $('link').value = location.origin + location.pathname + '?room=' + code;
+    status('Waiting for the second chef…');
+  });
+  p.on('connection', c => {
+    if (p !== peer) return;
+    if (conn) { c.on('open', () => { c.send({type:'full'}); setTimeout(() => c.close(), 500); }); return; }
+    conn = c; guestName = 'P2';
+    c.on('open', () => { status(''); startHost('host'); });
+    c.on('data', d => {
+      if (c !== conn || !d) return;
+      if (d.type === 'input') Object.assign(inputs[1], { dx:Math.sign(+d.dx||0), dy:Math.sign(+d.dy||0), chop:!!d.chop });
+      if (d.type === 'act') interact(1);
+      if (d.type === 'hello') { guestName = cleanName(d.name) || 'P2'; guestGender = d.g === 'f' ? 'f' : 'm'; if (S) { S.players[1].name = guestName; S.players[1].g = guestGender; } }
+      if (d.type === 'bye') c.close();
+    });
+    c.on('close', () => { if (c === conn) reset('The other chef left. Create a new kitchen to play again.'); });
+  });
+}
+function joinKitchen() {
+  const code = $('joinCode').value.trim().toUpperCase();
+  if (code.length !== 5) return status('Type the 5-character code from your friend.');
+  const p = makePeer(); if (!p) return;
+  peer = p; mode = 'guest'; me = 1; status('Joining…'); $('leave').hidden = false;
+  const timer = setTimeout(() => { if (p === peer && !S) reset('Connection timed out. Try again, or put both devices on the same Wi-Fi.'); }, 20000);
+  p.on('open', () => {
+    if (p !== peer || conn) return;
+    const c = conn = p.connect(PREFIX + code, {reliable:true});
+    c.on('open', () => c.send({type:'hello', name:myName(), g:myGender}));
+    c.on('data', d => {
+      if (c !== conn || !d) return;
+      if (d.type === 'full') return reset('That kitchen already has two chefs.');
+      if (d.type === 'state') {
+        if (!S) { clearTimeout(timer); showScreen('game'); status(''); loop = setInterval(sendInput, 50); }
+        S = d.s;
+      }
+    });
+    c.on('close', () => { if (c === conn) reset('The host closed the kitchen.'); });
+  });
+}
+
+/* ---------- controls ---------- */
+function localInput() {
+  const has = (...k) => k.some(v => keys.has(v));
+  return {
+    dx: (has('KeyD','ArrowRight','right')?1:0) - (has('KeyA','ArrowLeft','left')?1:0),
+    dy: (has('KeyS','ArrowDown','down')?1:0) - (has('KeyW','ArrowUp','up')?1:0),
+    chop: has('KeyE','chop')
+  };
+}
+function readLocal() { Object.assign(inputs[0], localInput()); }
+function sendInput() { if (conn && conn.open) conn.send({type:'input', ...localInput()}); }
+function grab() {
+  if (mode === 'guest') { if (conn && conn.open) { sendInput(); conn.send({type:'act'}); } }
+  else if (S) { readLocal(); interact(0); }
+}
+addEventListener('keydown', e => {
+  if (!S || /INPUT/.test(e.target.tagName)) return;
+  if (e.code === 'Space') { e.preventDefault(); if (!e.repeat) grab(); return; }
+  if (/^(Arrow|Key[WASDE])/.test(e.code)) { e.preventDefault(); keys.add(e.code); }
+});
+addEventListener('keyup', e => { keys.delete(e.code); if (e.code === 'Space' && S) e.preventDefault(); });
+addEventListener('blur', () => { keys.clear(); sendInput(); });
+function holdButton(el, name) {
+  el.addEventListener('pointerdown', e => { e.preventDefault(); el.setPointerCapture(e.pointerId); keys.add(name); });
+  ['pointerup','pointercancel','lostpointercapture'].forEach(t => el.addEventListener(t, () => keys.delete(name)));
+  el.addEventListener('contextmenu', e => e.preventDefault());
+}
+(function joystick() {
+  const stick = $('stick'), knob = $('knob'), dirs = ['left','right','up','down'];
+  let id = null;
+  const release = () => { id = null; dirs.forEach(d => keys.delete(d)); knob.style.transform = ''; stick.classList.remove('on'); };
+  const move = e => {
+    const r = stick.getBoundingClientRect(), R = r.width/2;
+    let x = e.clientX - (r.left + R), y = e.clientY - (r.top + R);
+    if (document.body.classList.contains('turned')) [x,y] = [y,-x];   // page is turned a quarter turn
+    const len = Math.hypot(x,y), lim = R - 27;
+    if (len > lim) { x *= lim/len; y *= lim/len; }
+    knob.style.transform = `translate(${x}px,${y}px)`;
+    const t = R*.28;
+    [['left',x < -t],['right',x > t],['up',y < -t],['down',y > t]].forEach(([d,on]) => on ? keys.add(d) : keys.delete(d));
+  };
+  stick.addEventListener('pointerdown', e => { e.preventDefault(); id = e.pointerId; stick.setPointerCapture(id); stick.classList.add('on'); move(e); });
+  stick.addEventListener('pointermove', e => { if (e.pointerId === id) move(e); });
+  ['pointerup','pointercancel','lostpointercapture'].forEach(t => stick.addEventListener(t, release));
+  stick.addEventListener('contextmenu', e => e.preventDefault());
+})();
+holdButton($('chop'), 'chop');
+$('grab').addEventListener('pointerdown', e => { e.preventDefault(); grab(); });
+
+let shownDiff = null;
+function showGoals() {
+  const G = goals();
+  $('marks').innerHTML = G.map((g,n) => `<span>${'★'.repeat(n+1)} ₱${g}</span>`).join('');
+  $('goals').textContent = G.map((g,n) => `${'★'.repeat(n+1)} ₱${g}`).join('   ·   ');
+}
+showGoals();
+function pickLevel(l) {
+  level = l;
+  document.querySelectorAll('.lvl').forEach(b => b.setAttribute('aria-pressed', b.dataset.l === l));
+  $('lvlInfo').textContent = DIFFS[l].info + ' Targets: ' + DIFFS[l].goals.map(g => '₱' + g).join(' / ') + '.';
+  try { localStorage.setItem('chefLevel', l); } catch (e) {}
+  showGoals();
+}
+document.querySelectorAll('.lvl').forEach(b => b.addEventListener('click', e => { e.currentTarget.blur(); pickLevel(b.dataset.l); }));
+try { const l = localStorage.getItem('chefLevel'); pickLevel(DIFFS[l] ? l : 'normal'); } catch (e) { pickLevel('normal'); }
+const clicked = (id, fn) => $(id).addEventListener('click', e => { e.currentTarget.blur(); fn(); });
+function pickGender(g) {
+  myGender = g;
+  $('gF').setAttribute('aria-pressed', g === 'f'); $('gM').setAttribute('aria-pressed', g === 'm');
+  try { localStorage.setItem('chefGender', g); } catch (e) {}
+}
+function layout() {
+  const phone = matchMedia('(pointer:coarse)').matches && Math.min(innerWidth, innerHeight) <= 600;
+  const land = phone && !$('game').hidden;
+  document.body.classList.toggle('land', land);
+  document.body.classList.toggle('turned', land && innerHeight > innerWidth);
+  const a = land ? Math.min(2.1, Math.max(1.1, Math.max(innerWidth, innerHeight)/Math.min(innerWidth, innerHeight))) : 1.1;
+  setAspect(a); document.documentElement.style.setProperty('--A', W/H);
+  const sh = $('stage').offsetHeight;
+  if (sh) {
+    const rs = Math.min(matchMedia('(pointer:coarse)').matches ? .7 : 1, Math.max(.4, sh*(devicePixelRatio||1)/H));
+    if (Math.abs(rs - RS) > .04) { RS = rs; applyRes(); }
+  }
+}
+addEventListener('resize', layout); addEventListener('orientationchange', layout);
+function tryLandscape() {   // on phones, go fullscreen and lock sideways where the browser allows it
+  if (!matchMedia('(pointer:coarse)').matches) return;
+  try {
+    const el = document.documentElement;
+    Promise.resolve(el.requestFullscreen && el.requestFullscreen())
+      .then(() => screen.orientation && screen.orientation.lock && screen.orientation.lock('landscape')).catch(() => {});
+  } catch (e) {}
+}
+['create','join','cpu','solo'].forEach(id => $(id).addEventListener('click', tryLandscape));
+clicked('gF', () => pickGender('f')); clicked('gM', () => pickGender('m'));
+try { pickGender(localStorage.getItem('chefGender') === 'm' ? 'm' : 'f'); } catch (e) {}
+clicked('create', createKitchen);
+clicked('join', joinKitchen);
+clicked('cpu', () => { status(''); startHost('bot'); });
+clicked('solo', () => { status(''); startHost('solo'); });
+clicked('again', newRound);
+clicked('leave', () => { if (conn && conn.open) conn.send({type:'bye'}); setTimeout(() => reset(), 100); });
+clicked('copy', () => {
+  const fallback = () => { $('link').select(); status('Press and hold the link to copy it.'); };
+  navigator.clipboard ? navigator.clipboard.writeText($('link').value).then(() => status('Link copied.'), fallback) : fallback();
+});
+try { $('chefName').value = cleanName(localStorage.getItem('chefName')); } catch (e) {}
+$('chefName').addEventListener('input', () => { try { localStorage.setItem('chefName', myName()); } catch (e) {} });
+const invited = new URLSearchParams(location.search).get('room');
+if (invited) { $('joinCode').value = invited.slice(0,5).toUpperCase(); status('You were invited. Type your name, then press "Join kitchen".'); }
+if (!gl) status('This browser cannot show 3D graphics. Try a newer browser.');
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>
