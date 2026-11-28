@@ -141,10 +141,6 @@
       <div id="stage">
         <canvas id="view" width="1408" height="1280" aria-label="3D kitchen seen from above"></canvas>
         <canvas id="overlay" width="1408" height="1280" aria-hidden="true"></canvas>
-        <div id="touch">
-          <div id="stick" aria-label="Move joystick"><i id="knob"></i></div>
-          <div id="acts"><button id="grab">Grab / Drop</button><button id="chop">Hold to chop</button></div>
-        </div>
         <div id="over" hidden><div><h1>Time is up</h1><div id="stars" role="img"></div><p id="result"></p><p id="next"></p><button id="again">Play again</button></div></div>
       </div>
     </div>
@@ -154,6 +150,7 @@
 
   <section class="help">
     <p><b>Targets per round:</b> <span id="goals" style="white-space:pre-wrap"></span></p>
+    <p><b>Tap to go:</b> tap a crate, plate, board, grill, fryer, bin or serve counter and your chef walks there and does the job. Tap a board with raw food to chop it, or tap the floor to just walk. There are no pads to hold.</p>
     <p><b>Keyboard:</b> WASD or arrows to move, Space to grab or drop, hold E to chop.</p>
     <p><b>Salad:</b> chopped lettuce and chopped tomato.</p>
     <p><b>Burger:</b> bun and grilled meat. <b>Deluxe:</b> burger plus chopped lettuce and tomato.</p>
@@ -1130,6 +1127,11 @@ function draw() {
     tag(p.name, v.x, v.y-.48, 1.2, '#fff', 20, n ? '#c43d29' : '#1c63a3');
     if (p.chopping) tag('chop!', v.x, v.y+.5, 1.2, '#ffe08a', 22);
   });
+  if (auto && S.phase === 'play') {   // pulsing ring on the place you tapped
+    const [px,py] = spot(auto.x+.5, auto.y+.5, auto.floor ? 0 : TOP), pulse = .5 + .5*Math.sin(clock*8);
+    ui.lineWidth = 6; ui.strokeStyle = 'rgba(255,255,255,' + (.55 + .35*pulse) + ')';
+    ui.beginPath(); ui.ellipse(px, py, 46 + 6*pulse, 36 + 5*pulse, 0, 0, Math.PI*2); ui.stroke();
+  }
   if (S.note) { const [px,py] = spot(5.5,6.5,TOP); box(px-330,py-32,660,64,32,'#14282ce6'); label(S.note,px,py+2,'#fff',32); }
 }
 
@@ -1265,12 +1267,84 @@ function joinKitchen() {
 /* ---------- controls ---------- */
 function localInput() {
   const has = (...k) => k.some(v => keys.has(v));
-  return {
+  const man = {
     dx: (has('KeyD','ArrowRight','right')?1:0) - (has('KeyA','ArrowLeft','left')?1:0),
     dy: (has('KeyS','ArrowDown','down')?1:0) - (has('KeyW','ArrowUp','up')?1:0),
     chop: has('KeyE','chop')
   };
+  if (man.dx || man.dy || man.chop) { auto = null; return man; }   // the keyboard takes over from a tap
+  const a = autoInput();
+  return a ? { dx:a.dx, dy:a.dy, chop:!!a.chop } : man;
 }
+
+/* ---------- tap to go: tap a crate, board, pot, plate, bin or counter and your chef walks there and does the job ---------- */
+let auto = null;   // the place you tapped: { x, y, floor, t0, chopping, mx, my, mt }
+function tapTile(e) {
+  const r = $('view').getBoundingClientRect();
+  let sx = e.clientX - (r.left + r.width/2), sy = e.clientY - (r.top + r.height/2), lw = r.width, lh = r.height;
+  if (document.body.classList.contains('turned')) { [sx,sy] = [sy,-sx]; [lw,lh] = [lh,lw]; }   // page is turned a quarter turn
+  const px = (sx/lw + .5)*W, py = (sy/lh + .5)*H;
+  let best = null, bd = 1e9;
+  for (let y = 0; y < MAP.length; y++) for (let x = 0; x < MAP[0].length; x++) {
+    const ch = tileAt(x,y), [qx,qy] = spot(x+.5, y+.5, ch === '.' ? 0 : TOP), d = Math.hypot(px-qx, py-qy);
+    if (d < bd) { bd = d; best = { x, y, ch }; }
+  }
+  const tilePx = Math.abs(spot(1.5,.5,0)[0] - spot(.5,.5,0)[0]);
+  return bd < tilePx*.8 ? best : null;
+}
+function walkTo(goals, p, other, ignoreOther) {   // one step along the shortest floor route to any goal tile
+  const key = (x,y) => x+','+y, sx = Math.floor(p.x), sy = Math.floor(p.y);
+  const oth = other && !ignoreOther ? key(Math.floor(other.x), Math.floor(other.y)) : null;
+  const seen = new Map([[key(sx,sy), null]]), queue = [[sx,sy]];
+  let end = null;
+  while (queue.length) {
+    const [x,y] = queue.shift();
+    if (goals.some(g => g[0] === x && g[1] === y)) { end = [x,y]; break; }
+    for (const [dx,dy] of [[0,-1],[1,0],[0,1],[-1,0]]) {
+      const nx = x+dx, ny = y+dy, k = key(nx,ny);
+      if (tileAt(nx,ny) !== '.' || seen.has(k) || k === oth) continue;
+      seen.set(k, [x,y]); queue.push([nx,ny]);
+    }
+  }
+  if (!end) { if (!ignoreOther) return walkTo(goals, p, other, true); auto = null; return null; }
+  const path = [];
+  for (let c = end; c; c = seen.get(key(c[0],c[1]))) path.unshift(c);
+  if (path.length < 2) return { dx:0, dy:0 };
+  const cx = path[0][0] + .5, cy = path[0][1] + .5, nx = path[1][0] + .5, ny = path[1][1] + .5, stepX = nx !== cx;
+  const off = stepX ? p.y - cy : p.x - cx;
+  if (Math.abs(off) > .18) return stepX ? { dx:0, dy:-Math.sign(off) } : { dx:-Math.sign(off), dy:0 };   // line up with the middle of the tile first
+  return stepX ? { dx:Math.sign(nx - p.x), dy:0 } : { dx:0, dy:Math.sign(ny - p.y) };
+}
+function autoInput() {
+  if (!auto) return null;
+  const p = S && S.phase === 'play' && S.players[me], now = performance.now();
+  if (!p || now - auto.t0 > 15000) { auto = null; return null; }
+  const tx = auto.x, ty = auto.y, px = Math.floor(p.x), py = Math.floor(p.y);
+  if (auto.mx === null || Math.hypot(p.x - auto.mx, p.y - auto.my) > .05) { auto.mx = p.x; auto.my = p.y; auto.mt = now; }
+  const stuck = now - auto.mt, other = S.players[1-me];
+  if (stuck > 2500) { auto = null; return null; }   // gave up: something is in the way
+  if (auto.floor) {
+    if (px === tx && py === ty) { auto = null; return null; }
+    return walkTo([[tx,ty]], p, other, stuck > 700);
+  }
+  const t = target(p);
+  if (t.x === tx && t.y === ty) {   // standing next to it and facing it
+    const item = S.tiles[tx+','+ty];
+    if (tileAt(tx,ty) === 'K' && !p.hold && item && item.s === 'raw' && item.k !== 'bun') { auto.chopping = true; auto.mt = now; return { dx:0, dy:0, chop:true }; }
+    const chopped = auto.chopping; auto = null;
+    if (!chopped) grab();   // after chopping, leave the pieces on the board
+    return null;
+  }
+  if (Math.abs(px - tx) + Math.abs(py - ty) === 1) return { dx:Math.sign(tx - px), dy:Math.sign(ty - py) };   // next to it: turn to face it
+  return walkTo([[tx,ty-1],[tx+1,ty],[tx,ty+1],[tx-1,ty]].filter(([x,y]) => tileAt(x,y) === '.'), p, other, stuck > 700);
+}
+$('view').addEventListener('pointerdown', e => {
+  if (!S || S.phase !== 'play') return;
+  e.preventDefault();
+  const t = tapTile(e);
+  if (t) auto = { x:t.x, y:t.y, floor:t.ch === '.', t0:performance.now(), chopping:false, mx:null, my:null, mt:0 };
+});
+$('view').addEventListener('contextmenu', e => e.preventDefault());
 function readLocal() { Object.assign(inputs[0], localInput()); }
 function sendInput() { if (conn && conn.open) conn.send({type:'input', ...localInput()}); }
 function grab() {
@@ -1284,33 +1358,6 @@ addEventListener('keydown', e => {
 });
 addEventListener('keyup', e => { keys.delete(e.code); if (e.code === 'Space' && S) e.preventDefault(); });
 addEventListener('blur', () => { keys.clear(); sendInput(); });
-function holdButton(el, name) {
-  el.addEventListener('pointerdown', e => { e.preventDefault(); el.setPointerCapture(e.pointerId); keys.add(name); });
-  ['pointerup','pointercancel','lostpointercapture'].forEach(t => el.addEventListener(t, () => keys.delete(name)));
-  el.addEventListener('contextmenu', e => e.preventDefault());
-}
-(function joystick() {
-  const stick = $('stick'), knob = $('knob'), dirs = ['left','right','up','down'];
-  let id = null;
-  const release = () => { id = null; dirs.forEach(d => keys.delete(d)); knob.style.transform = ''; stick.classList.remove('on'); };
-  const move = e => {
-    const r = stick.getBoundingClientRect(), R = r.width/2;
-    let x = e.clientX - (r.left + R), y = e.clientY - (r.top + R);
-    if (document.body.classList.contains('turned')) [x,y] = [y,-x];   // page is turned a quarter turn
-    const len = Math.hypot(x,y), lim = R - 27;
-    if (len > lim) { x *= lim/len; y *= lim/len; }
-    knob.style.transform = `translate(${x}px,${y}px)`;
-    const t = R*.28;
-    [['left',x < -t],['right',x > t],['up',y < -t],['down',y > t]].forEach(([d,on]) => on ? keys.add(d) : keys.delete(d));
-  };
-  stick.addEventListener('pointerdown', e => { e.preventDefault(); id = e.pointerId; stick.setPointerCapture(id); stick.classList.add('on'); move(e); });
-  stick.addEventListener('pointermove', e => { if (e.pointerId === id) move(e); });
-  ['pointerup','pointercancel','lostpointercapture'].forEach(t => stick.addEventListener(t, release));
-  stick.addEventListener('contextmenu', e => e.preventDefault());
-})();
-holdButton($('chop'), 'chop');
-$('grab').addEventListener('pointerdown', e => { e.preventDefault(); grab(); });
-
 let shownDiff = null;
 function showGoals() {
   const G = goals();
