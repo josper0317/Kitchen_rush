@@ -108,6 +108,12 @@
   #settings #voiceBtn { background:linear-gradient(#2fa85f,#136a36); }
   #settings #muteBtn { background:linear-gradient(#a8801f,#5f450a); }
   #settings .pill:disabled { opacity:.45; }
+  #settings .gfxrow { display:grid; gap:6px; }
+  #settings .gfxlab { color:#ffd75a; font-weight:700; font-size:14px; }
+  #settings .gfx { display:grid; grid-template-columns:repeat(3,1fr); gap:6px; }
+  #settings .gfx .pill { padding:8px 2px; font-size:14px; background:linear-gradient(#7a2a31,#3d0f16); }
+  #settings .gfx .pill.on { background:linear-gradient(#46e864,#17a636); border-color:#fff; }
+  #settings #gfxNote { color:#ffd9a0; font-size:12px; }
   #settings #pauseBtn { background:linear-gradient(#2a6aa3,#0e2f55); }
   #settings #leaveBtn { background:linear-gradient(#e0483c,#9c1c1c); }
   #leave { display:none !important; }   /* leaving now lives in Settings */
@@ -141,7 +147,7 @@
   #stage { position:relative; }
   canvas { width:100%; height:auto; display:block; border-radius:10px; touch-action:none; }
   #view { border:3px solid #2aa7cf; box-shadow:0 0 0 3px #17191d, 0 8px 24px #0008; }
-  #overlay { position:absolute; left:0; top:0; pointer-events:none; }
+  #overlay { position:absolute; left:0; top:0; pointer-events:none; background:radial-gradient(circle closest-side at 50% 50%, rgba(40,20,0,0) 76%, rgba(30,12,0,.34) 164%); }   /* soft warm vignette, drawn once by the browser instead of every frame */
   #over { position:absolute; inset:0; display:flex; align-items:center; justify-content:center; background:#0b1c20cc; border-radius:10px; text-align:center; padding:12px; }
   #over > div { display:flex; flex-direction:column; gap:10px; align-items:center; }
   #touch { position:absolute; left:0; right:0; bottom:0; display:flex; justify-content:space-between; align-items:flex-end; gap:12px; padding:12px 14px; pointer-events:none; user-select:none; -webkit-user-select:none; }
@@ -535,6 +541,7 @@ window.KRMusic = (function () {
     <div class="inner">
       <div class="line"><button type="button" class="ico" id="icoM" aria-label="Music on / off">🎵</button><input type="range" id="volM" min="0" max="100" step="1" value="100" aria-label="Music volume, 0 to 100 percent"><span class="pct" id="pctM">100%</span></div>
       <div class="line"><button type="button" class="ico" id="icoS" aria-label="Sound effects on / off">🔊</button><input type="range" id="volS" min="0" max="100" step="1" value="100" aria-label="Sound effects volume, 0 to 100 percent"><span class="pct" id="pctS">100%</span></div>
+      <div class="gfxrow"><span class="gfxlab">Graphics</span><div class="gfx" role="group" aria-label="Graphics quality"><button type="button" class="pill" data-g="low">Low</button><button type="button" class="pill" data-g="medium">Medium</button><button type="button" class="pill" data-g="high">High</button></div><small id="gfxNote" hidden>Reload the page for smoother edges.</small></div>
       <div class="pair"><button type="button" class="pill" id="voiceBtn">🎙 Join voice</button><button type="button" class="pill" id="muteBtn" disabled>🔇 Mute</button></div>
       <div class="pair"><button type="button" class="pill" id="pauseBtn">⏸ Pause</button><button type="button" class="pill" id="leaveBtn">Leave kitchen</button></div>
       <button type="button" id="quit">Close</button>
@@ -1003,13 +1010,16 @@ function setAspect(a) {
   W = w; HW = HH*W/H;
   applyRes();
 }
+const GFX = { low:{ aa:false, cap:.6 }, medium:{ aa:true, cap:.85 }, high:{ aa:true, cap:1 } };   // graphics presets: edge smoothing and the sharpest the picture may get
+let gfx = (() => { try { const g = localStorage.getItem('chefGfx'); if (GFX[g]) return g; } catch (e) {} return matchMedia('(pointer:coarse)').matches ? 'medium' : 'high'; })();
+const gcap = () => GFX[gfx].cap;
 let QUAL = 1;   // automatic quality: drops when the phone cannot keep up, and comes back when it can
 let RS = 1;   // render scale: the picture is drawn at the pixels the screen can really show, not always 1280 tall
 function applyRes() {
   const cw = Math.round(W*RS*QUAL), ch = Math.round(H*RS*QUAL);
   if ($('view').width !== cw || $('view').height !== ch) { $('view').width = $('overlay').width = cw; $('view').height = $('overlay').height = ch; }
 }
-const gl = $('view').getContext('webgl', {antialias:!matchMedia('(pointer:coarse)').matches, powerPreference:'high-performance', depth:true, stencil:false});
+const gl = $('view').getContext('webgl', {antialias:GFX[gfx].aa, powerPreference:'high-performance', depth:true, stencil:false});
 const meshes = {};
 let prog = null, loc = {};
 function buildMesh(tris) {
@@ -1885,7 +1895,6 @@ function draw() {
   gl.viewport(0,0,gl.canvas.width,gl.canvas.height); gl.clearColor(.09,.1,.12,1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
   gl.uniform4f(loc.cam, CAM, REF, HW, HH); gl.uniform1f(loc.mid, MID); gl.uniform1f(loc.slant, SLANT); gl.uniform1f(loc.fx, 1);
   ui.setTransform(gl.canvas.width/W,0,0,gl.canvas.height/H,0,0); ui.clearRect(0,0,W,H);
-  { if (!draw.vig || draw.vigW !== W) { const g = ui.createRadialGradient(W/2,H/2,H*.38, W/2,H/2,H*.82); g.addColorStop(0,'rgba(40,20,0,0)'); g.addColorStop(1,'rgba(30,12,0,.34)'); draw.vig = g; draw.vigW = W; } ui.fillStyle = draw.vig; ui.fillRect(0,0,W,H); }   // soft warm vignette
   const clock = performance.now()/1000, dt = Math.min(.05, clock - (draw.last || clock)); draw.last = clock;
   chopTiles = {};
   if (S) S.players.forEach((p,n) => { if (p.chopping) { const t = target(p); chopTiles[t.x+','+t.y] = chopLift(clock + n*.37); } });
@@ -2080,24 +2089,10 @@ function pressReady() {
   if (mode === 'guest') { if (conn && conn.open) conn.send({ type:'ready' }); }
   else S.ready[me] = true;
 }
-let perf = { last:0, ema:16, n:0, down:0, lockedMax:1, upAt:0, lastUp:0 };
-function adaptQuality() {   // watch the frame time; lower the picture sharpness a little when it lags, raise it again when there is room
-  const now = performance.now(), d = now - perf.last; perf.last = now;
-  if (d > 250 || d <= 0 || document.hidden) return;   // loading, tab switches and pauses are not lag
-  perf.ema += (d - perf.ema)*.1;
-  if (++perf.n < 40) return;
-  perf.n = 0;
-  if (perf.ema > 22 && QUAL > .5) {   // slower than about 45 frames a second
-    if (now - perf.lastUp < 8000) perf.lockedMax = Math.min(perf.lockedMax, QUAL);   // it lagged right after going up: stay below that
-    QUAL = Math.max(.5, +(QUAL - .1).toFixed(2)); applyRes(); perf.ema = 16; perf.upAt = now + 4000;
-  } else if (perf.ema < 18.5 && QUAL < perf.lockedMax && now > perf.upAt) {
-    QUAL = Math.min(perf.lockedMax, +(QUAL + .05).toFixed(2)); applyRes(); perf.lastUp = now; perf.upAt = now + 8000;
-  }
-}
-function frame() {
-  adaptQuality();
+let perf = { lockedMax:1, ema:16 };   // (automatic quality changes are gone: the picture stays as sharp as the Graphics setting says)
+function frame(t) {
   if (!demoOn && !S && !mode && !$('menu').hidden && document.body.classList.contains('ready')) startDemo();
-  if (!$('game').hidden || demoOn) draw();
+  if ((!$('game').hidden || demoOn) && (!(t > 0) || t - (frame.at || 0) > 10)) { frame.at = t || 0; draw(); }   // high refresh screens draw every other frame, so the phone does half the work for the same look
   if (demoOn && ++demoTick % 20 === 0) demoFit();
   hud(); requestAnimationFrame(frame);
 }
@@ -2106,7 +2101,7 @@ function demoFit() {   // make the picture the same shape as the box it sits in
   const a = document.querySelector('#menu .art'); if (!a || !a.clientHeight) return;
   setAspect(Math.min(2.1, Math.max(1, a.clientWidth / a.clientHeight)));
   const sh = $('stage').offsetHeight*1.06;
-  if (sh) { const rs = Math.min(matchMedia('(pointer:coarse)').matches ? .7 : 1, Math.max(.4, sh*(devicePixelRatio||1)/H)); if (Math.abs(rs - RS) > .04) { RS = rs; applyRes(); } }
+  if (sh) { const rs = Math.min(gcap(), Math.max(.4, sh*(devicePixelRatio||1)/H)); if (Math.abs(rs - RS) > .04) { RS = rs; applyRes(); } }
 }
 function dock(name) { const to = name === 'game' ? document.querySelector('#game .gamebox') : document.querySelector('#menu .art'); if (to && $('stage').parentNode !== to) to.appendChild($('stage')); }
 function demoThink(dt) {
@@ -2390,6 +2385,16 @@ $('snd').addEventListener('click', e => {
 addEventListener('pointerdown', e => {   // tap anywhere else to close
   if (!$('settings').hidden && !$('settings').contains(e.target) && e.target !== $('snd')) { $('settings').hidden = true; $('snd').setAttribute('aria-expanded', false); }
 }, true);
+function showGfx() { document.querySelectorAll('#settings .gfx .pill').forEach(b => b.classList.toggle('on', b.dataset.g === gfx)); }
+document.querySelectorAll('#settings .gfx .pill').forEach(b => b.addEventListener('click', () => {
+  const g = b.dataset.g; if (!GFX[g] || g === gfx) return;
+  const needReload = GFX[g].aa !== !!(gl.getContextAttributes() || {}).antialias;   // edge smoothing is fixed when the picture is created
+  gfx = g; try { localStorage.setItem('chefGfx', g); } catch (e) {}
+  QUAL = 1; perf.lockedMax = 1; perf.ema = 16; { const sh = $('stage').offsetHeight; RS = sh ? Math.min(gcap(), Math.max(.4, sh*(devicePixelRatio||1)/H)) : gcap(); applyRes(); } showGfx();
+  if (needReload) { if (!S && !mode) location.reload(); else $('gfxNote').hidden = false; }
+  else $('gfxNote').hidden = true;
+}));
+showGfx();
 $('quit').addEventListener('click', () => { $('settings').hidden = true; $('snd').setAttribute('aria-expanded', false); });
 function togglePause() {   // the host holds the clock, so a guest asks the host
   if (mode === 'guest') { if (conn && conn.open) conn.send({type:'pause'}); }
@@ -2489,7 +2494,7 @@ function layout() {
   setAspect(a); document.documentElement.style.setProperty('--A', W/H);
   const sh = $('stage').offsetHeight;
   if (sh) {
-    const rs = Math.min(matchMedia('(pointer:coarse)').matches ? .7 : 1, Math.max(.4, sh*(devicePixelRatio||1)/H));
+    const rs = Math.min(gcap(), Math.max(.4, sh*(devicePixelRatio||1)/H));
     if (Math.abs(rs - RS) > .04) { RS = rs; applyRes(); }
   }
 }
