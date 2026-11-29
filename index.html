@@ -134,7 +134,9 @@
   .dc .parts img { width:22px; }
   .dc em { font-style:normal; font-weight:800; color:#b4540a; }
   #readyInfo { color:var(--soft); font-size:14px; min-height:1.3em; }
-  #readyBtn { min-width:180px; font-size:22px; }
+  #readyBtn { min-width:140px; font-size:18px; padding:8px 14px; flex:none; margin:2px 0 0; }
+  #prep { padding-bottom:calc(1cm + 8px); }
+  body.land #prep { padding:14px 22px calc(1cm + 8px); }
   #readyBtn:disabled { opacity:.6; cursor:default; }
   .help { color:var(--soft); font-size:14px; }
   .help p { margin:4px 0; }
@@ -1584,6 +1586,7 @@ function hud() {
   setText('score', 'Earnings ₱' + S.score);
   setText('you', 'You: ' + S.players[me].name);
   if (youColor !== me) { youColor = me; $('you').style.color = me ? '#ff8a70' : '#7cc0ff'; }
+  $('orders').hidden = S.phase === 'over';   // no floating order cards once time is up
   const key = S.orders.map(o => o.id + o.r + o.seat).join();
   if (key !== lastOrders) {
     lastOrders = key;
