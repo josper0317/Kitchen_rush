@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="en">
 <head>
-<meta name="version" content="1.4.6">
+<meta name="version" content="1.4.7">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Kitchen Rush</title>
@@ -142,6 +142,8 @@
   .bar i { display:block; height:100%; background:#2f9e6b; }
   .bar.low i { background:var(--hot); }
   #stage { position:relative; }
+  #net { position:fixed; left:calc(8px + env(safe-area-inset-left,0px)); bottom:6px; z-index:5; pointer-events:none; font:700 12px Fredoka,system-ui,sans-serif; color:#bff0c8; background:rgba(11,28,32,.7); border-radius:9px; padding:3px 9px; }
+  #net.bad { color:#ffd27a; }
   canvas { width:100%; height:auto; display:block; border-radius:10px; touch-action:none; }
   #view { border:3px solid #2aa7cf; box-shadow:0 0 0 3px #17191d, 0 8px 24px #0008; }
   #overlay { position:absolute; left:0; top:0; pointer-events:none; background:radial-gradient(circle closest-side at 50% 50%, rgba(40,20,0,0) 76%, rgba(30,12,0,.34) 164%); }   /* soft warm vignette, drawn once by the browser instead of every frame */
@@ -594,6 +596,7 @@ window.KRMusic = (function () {
 
   <section id="game" hidden>
     <div class="gamebox">
+      <div id="net" hidden role="status"></div>
       <div id="hud"><span id="time"></span><span id="you"></span><span id="score"></span></div>
       <div id="coach" hidden role="status" aria-live="polite">
         <div class="ctop"><span id="cstep"></span><div class="cbar"><i id="cfill"></i></div><button type="button" id="cskip" class="plain">Skip tutorial</button></div>
@@ -854,8 +857,10 @@ const cleanName = v => String(v || '').replace(/\s+/g,' ').trim().slice(0,12);
 const myName = () => cleanName($('chefName').value);
 
 /* ---------- game rules (run by the host only) ---------- */
+let roundNo = 0;
 function newState() {
   const st = { phase:'prep', ready:[], cd:0, diff:level, time:ROUND, score:0, tips:0, evn:0, ev:[], served:0, next:DIFFS[level].first, id:1, note:'', noteT:0,
+    rid:++roundNo,
     players:[ {name:myName() || 'P1', g:myGender, x:2.5,y:4.5,fx:0,fy:-1,hold:null}, {name:mode === 'bot' ? 'CPU' : guestName, g:mode === 'bot' ? (myGender === 'f' ? 'm' : 'f') : guestGender, x:9.5,y:4.5,fx:0,fy:-1,hold:null} ].slice(0, mode === 'solo' ? 1 : 2),
     tiles:{}, orders:[ makeOrder(0,'salad',1) ], gone:[], eaters:[],
     clean:PLATES, dirty:0, sink:{ d:0, c:0, p:0 } };   // clean plates on the stacks, dirty plates in the tub, and the sink (d dirty, c washed and waiting, p scrub progress)
@@ -984,6 +989,19 @@ function interactCore(n) {
   }
 }
 
+function moveChef(p, o, dx, dy, dt) {   // walks chef p (o is the other chef); returns 0 when standing still
+  const len = Math.hypot(dx,dy);
+  if (!len) return 0;
+  if (dx && dy) { p.fx = 0; p.fy = Math.sign(dy); }
+  else { p.fx = Math.sign(dx); p.fy = Math.sign(dy); }
+  dx /= len; dy /= len;
+  const hits = (x,y) => o && Math.hypot(x-o.x, y-o.y) < 0.55 && Math.hypot(x-o.x, y-o.y) < Math.hypot(p.x-o.x, p.y-o.y);
+  const nx = p.x + dx*CHEF_SPEED*dt, ny = p.y + dy*CHEF_SPEED*dt;
+  if (!blocked(nx,p.y) && !hits(nx,p.y)) p.x = nx;
+  if (!blocked(p.x,ny) && !hits(p.x,ny)) p.y = ny;
+  return len;
+}
+
 function step(dt) {
   if (!S || S.paused) return;
   if (S.phase === 'prep') { if (S.ready.every(Boolean)) { S.phase = 'count'; S.cd = 3.7; } return; }   // everybody ready: 3, 2, 1, COOK!
@@ -995,18 +1013,9 @@ function step(dt) {
   }
   if (S.noteT > 0) { S.noteT -= dt; if (S.noteT <= 0) S.note = ''; }
   S.players.forEach((p,n) => {
-    let {dx,dy,chop} = inputs[n];
-    const len = Math.hypot(dx,dy);
-    if (len) {
-      dx /= len; dy /= len;
-      if (inputs[n].dx && inputs[n].dy) { p.fx = 0; p.fy = Math.sign(dy); }
-      else { p.fx = Math.sign(dx); p.fy = Math.sign(dy); }
-      const o = S.players[1-n];
-      const hits = (x,y) => o && Math.hypot(x-o.x, y-o.y) < 0.55 && Math.hypot(x-o.x, y-o.y) < Math.hypot(p.x-o.x, p.y-o.y);
-      const nx = p.x + dx*CHEF_SPEED*dt, ny = p.y + dy*CHEF_SPEED*dt;
-      if (!blocked(nx,p.y) && !hits(nx,p.y)) p.x = nx;
-      if (!blocked(p.x,ny) && !hits(p.x,ny)) p.y = ny;
-    }
+    const {dx,dy,chop} = inputs[n];
+    const away = mode === 'host' && n === 1;   // online, your friend's device moves their own chef and reports where it is
+    const len = away ? Math.hypot(dx,dy) : moveChef(p, S.players[1-n], dx, dy, dt);
     p.chopping = false; p.washing = false;
     if (chop && !len && !p.hold) {
       const {x,y} = target(p), t = S.tiles[x+','+y];
@@ -2205,7 +2214,8 @@ function draw() {
     }
     if (!shown || shown.length !== S.players.length) shown = S.players.map(p => ({x:p.x,y:p.y}));
     S.players.forEach((p,n) => {
-      const v = shown[n], ease = mode === 'guest' ? 0.35 : 1, ox = v.x, oy = v.y;
+      const v = shown[n], away = (mode === 'guest' || mode === 'host') && n !== me, ox = v.x, oy = v.y;
+      const ease = away && Math.hypot(p.x-v.x, p.y-v.y) < 2 ? 1 - Math.exp(-dt/.05) : 1;   // a big jump (new round) is not animated
       v.x += (p.x-v.x)*ease; v.y += (p.y-v.y)*ease;
       const moved = Math.hypot(v.x-ox, v.y-oy);
       legs[n].walk = moved > .002 ? legs[n].walk + moved*1.3 : 0;
@@ -2459,17 +2469,20 @@ function startHost(kind, tut) {
   TUT = null; document.body.classList.remove('tutor'); $('coach').hidden = true;
   mode = kind; me = 0; newRound(); if (tut) tutBegin(); showScreen('game');
   clearInterval(loop);
-  let last = performance.now(), sent = 0;
+  let last = performance.now();
   sim = () => {
-    const now = performance.now(), dt = Math.min(0.1, (now-last)/1000); last = now;
-    readLocal(); if (mode === 'bot' && !(S && S.paused)) botThink(dt); step(dt); if (TUT) tutTick();
-    if (conn && conn.open && now - sent > 50) { conn.send({type:'state', s:S}); sent = now; }
+    // online, a slow or hidden host catches up (up to 1 second), so the game does not turn into slow motion for the friend
+    const now = performance.now(), dt = Math.min(mode === 'host' ? 1 : 0.1, (now-last)/1000); last = now;
+    readLocal(); if (mode === 'bot' && !(S && S.paused)) botThink(dt);
+    let left = dt; do { step(Math.min(0.1, left)); left -= 0.1; } while (left > 1e-6);
+    if (TUT) tutTick();
+    if (mode === 'host') hostSend(now);
   };
   runSim();
 }
 function reset(message) {
   clearInterval(loop); sim = null; TUT = null; document.body.classList.remove('tutor'); $('coach').hidden = true;
-  stopVoice(false); remoteReady = false;
+  stopVoice(false); remoteReady = false; netStop();
   const old = peer; peer = null; conn = null; mode = null; S = null; shown = null;
   if (old) old.destroy();
   inputs.forEach(i => Object.assign(i, {dx:0,dy:0,chop:false}));
@@ -2504,14 +2517,15 @@ function createKitchen() {
     if (p !== peer) return;
     if (conn) { c.on('open', () => { c.send({type:'full'}); setTimeout(() => c.close(), 500); }); return; }
     conn = c; guestName = 'P2';
-    c.on('open', () => { status(''); startHost('host'); });
+    c.on('open', () => { status(''); netStart(c); startHost('host'); });
     c.on('data', d => {
       if (c !== conn || !d) return;
-      if (d.type === 'input') Object.assign(inputs[1], { dx:Math.sign(+d.dx||0), dy:Math.sign(+d.dy||0), chop:!!d.chop });
-      if (d.type === 'act') interact(1);
+      netData(d);
+      if (d.type === 'act') hostAct(d);
       if (d.type === 'pause' && S && S.phase === 'play') S.paused = !S.paused;
       if (d.type === 'voice') voiceSignal(d.on);
       if (d.type === 'ready' && S && S.phase === 'prep') S.ready[1] = true;
+      if (d.type === 'hello' && d.v !== NET_VERSION) return reset('Your friend has a different game version. Both of you need the newest file.');
       if (d.type === 'hello') { guestName = cleanName(d.name) || 'P2'; guestGender = d.g === 'f' ? 'f' : 'm'; if (S) { S.players[1].name = guestName; S.players[1].g = guestGender; } }
       if (d.type === 'bye') c.close();
     });
@@ -2527,18 +2541,155 @@ function joinKitchen() {
   p.on('open', () => {
     if (p !== peer || conn) return;
     const c = conn = p.connect(PREFIX + code, {reliable:true});
-    c.on('open', () => c.send({type:'hello', name:myName(), g:myGender}));
+    c.on('open', () => { netStart(c); c.send({type:'hello', name:myName(), g:myGender, v:NET_VERSION}); });
     c.on('data', d => {
       if (c !== conn || !d) return;
       if (d.type === 'full') return reset('That kitchen already has two chefs.');
       if (d.type === 'voice') voiceSignal(d.on);
+      netData(d);
       if (d.type === 'state') {
-        if (!S) { clearTimeout(timer); showScreen('game'); status(''); loop = setInterval(sendInput, 50); }
-        S = d.s;
+        if (d.net !== NET_VERSION) return reset('The host has a different game version. Both of you need the newest file.');
+        const first = !S;
+        if (first) { clearTimeout(timer); showScreen('game'); status(''); }
+        guestState(d);
+        if (first) { sim = guestSim; runSim(); }
       }
     });
     c.on('close', () => { if (c === conn) reset('The host closed the kitchen.'); });
   });
+}
+
+/* ---------- online movement ----------
+   Each device moves its own chef at once and tells the other where it is, so walking never waits for the internet.
+   Positions travel on a second "fast" channel that drops an old message instead of making newer ones wait for it.
+   The host still decides everything else: food, plates, orders, score and the clock. */
+const NET_VERSION = 2;
+let net = null;
+const r3 = v => Math.round(v*1000)/1000;
+function netStart(c) {
+  netStop();
+  net = { fast:null, out:0, in:0, heard:performance.now(), rtt:0, relay:null, pulse:0, own:null, other:null, at:0, sentAt:0, sent:'', inputAt:0, moveAt:0, stateAt:0, evn:-1, phase:'' };
+  try {   // both sides open the same channel (number 100): no resending, no waiting in line
+    const ch = c.peerConnection.createDataChannel('kr-move', { negotiated:true, id:100, ordered:false, maxRetransmits:0 });
+    ch.onmessage = e => { let d; try { d = JSON.parse(e.data); } catch (x) { return; } if (c === conn && d) netData(d); };
+    net.fast = ch;
+  } catch (e) {}   // not available: everything goes over the normal channel
+  net.timer = setInterval(netPulse, 1000);
+  try {   // a background timer keeps the game running when the browser slows down a hidden tab
+    const url = URL.createObjectURL(new Blob(['setInterval(function(){postMessage(0)},33)'], { type:'text/javascript' }));
+    net.ticker = new Worker(url); URL.revokeObjectURL(url);
+    net.ticker.onmessage = () => { if (sim && performance.now() - (frame.ran || 0) > 100) sim(); };
+  } catch (e) {}
+}
+function netStop() {
+  $('net').hidden = true;
+  if (!net) return;
+  clearInterval(net.timer); if (net.ticker) net.ticker.terminate();
+  if (net.fast) try { net.fast.close(); } catch (e) {}
+  net = null;
+}
+const backedUp = () => !!(conn && conn.dataChannel && conn.dataChannel.bufferedAmount > 16384);   // the connection has not sent the earlier messages yet
+function sendFast(m) {
+  if (!net || !conn || !conn.open) return;
+  const f = net.fast;
+  if (f && f.readyState === 'open') { if (f.bufferedAmount < 4096) f.send(JSON.stringify(m)); }
+  else if (!backedUp()) conn.send(m);
+}
+function netData(d) {
+  if (!net) return;
+  const now = performance.now(); net.heard = now;
+  if (d.type === 'ping') sendFast({ type:'pong', at:d.at });
+  else if (d.type === 'pong') { const t = now - d.at; if (t >= 0) net.rtt = net.rtt ? net.rtt*.6 + t*.4 : t; }
+  else if (d.type === 'i' && mode === 'host') {   // where the friend's chef is
+    if (!S || d.r !== S.rid || !(d.n > net.in)) return;
+    net.in = d.n; net.inputAt = now;
+    Object.assign(inputs[1], { dx:Math.sign(+d.dx||0), dy:Math.sign(+d.dy||0), chop:!!d.chop });
+    placeGuest(d);
+  } else if (d.type === 'm' && mode === 'guest') {   // where the host's chef is
+    if (!(d.n > net.in)) return;
+    net.in = d.n; net.other = d; applyOther();
+  }
+}
+function placeGuest(d) {
+  const p = S.players[1], x = +d.x, y = +d.y;
+  if (!p || S.phase !== 'play' || S.paused || !isFinite(x) || !isFinite(y) || blocked(x,y)) return;
+  p.x = x; p.y = y; p.fx = Math.sign(+d.fx||0); p.fy = Math.sign(+d.fy||0);
+}
+function hostAct(d) {   // grab or drop from the spot where your friend's chef was when they pressed
+  if (!net || !S || d.r !== S.rid) return;
+  const p = S.players[1], late = d.n < net.in, keep = late && p ? { x:p.x, y:p.y, fx:p.fx, fy:p.fy } : null;
+  placeGuest(d); interact(1);
+  if (keep) Object.assign(p, keep); else net.in = d.n;
+  net.stateAt = 0;   // send the result straight away
+}
+function hostSend(now) {
+  if (!net || !conn || !conn.open || !S) return;
+  if (net.inputAt && now - net.inputAt > 700) Object.assign(inputs[1], { dx:0, dy:0, chop:false });   // nothing heard lately: let go of the keys
+  if (now - net.moveAt >= 28) {   // my chef's position, about 30 times a second
+    net.moveAt = now; const p = S.players[0];
+    sendFast({ type:'m', n:++net.out, r:S.rid, x:r3(p.x), y:r3(p.y), fx:p.fx, fy:p.fy, c:!!p.chopping, w:!!p.washing });
+  }
+  // the whole kitchen: 10 times a second, and at once when something happens; skipped while the connection is clogged so delay never piles up
+  if ((now - net.stateAt >= 98 || S.evn !== net.evn || S.phase !== net.phase) && !backedUp()) {
+    net.stateAt = now; net.evn = S.evn; net.phase = S.phase;
+    conn.send({ type:'state', s:S, n:net.out, net:NET_VERSION });
+  }
+}
+function applyOwn() {
+  const o = net && net.own, p = S && S.players[1];
+  if (!o || !p || o.r !== S.rid) return;
+  p.x = o.x; p.y = o.y; p.fx = o.fx; p.fy = o.fy;
+  if (o.moving) p.chopping = p.washing = false;
+}
+function applyOther() {
+  const d = net && net.other, p = S && S.players[0];
+  if (!d || !p || d.r !== S.rid) return;
+  p.x = d.x; p.y = d.y; p.fx = d.fx; p.fy = d.fy; p.chopping = d.c; p.washing = d.w;
+}
+function guestState(d) {
+  if (!net) return;
+  S = d.s;
+  const p = S.players[1];
+  if (!net.own || net.own.r !== S.rid) { net.own = { r:S.rid, x:p.x, y:p.y, fx:p.fx, fy:p.fy, moving:false }; auto = null; }   // new round: start where the host says
+  applyOwn();
+  if (net.other && net.other.n >= d.n) applyOther();   // a newer position already arrived on the fast channel
+}
+function guestSim() {
+  if (!S || !net || !net.own) return;
+  const now = performance.now(), dt = Math.min(.25, (now - (net.at || now))/1000); net.at = now;
+  applyOwn();
+  const input = localInput(), own = net.own;
+  own.moving = false;
+  if (S.phase === 'play' && !S.paused) {
+    for (let left = dt; left > 1e-6; left -= .05) moveChef(own, S.players[0], input.dx, input.dy, Math.min(.05, left));
+    own.moving = !!(input.dx || input.dy);
+  }
+  applyOwn();
+  sendInput(input);
+}
+function sendInput(input, urgent) {   // at once when you press or let go, otherwise about 30 times a second
+  const o = net && net.own; if (!o) return;
+  const now = performance.now(), key = [input.dx, input.dy, !!input.chop].join();
+  if (!urgent && key === net.sent && now - net.sentAt < 28) return;
+  net.sent = key; net.sentAt = now;
+  sendFast({ type:'i', n:++net.out, r:o.r, x:r3(o.x), y:r3(o.y), fx:o.fx, fy:o.fy, dx:input.dx, dy:input.dy, chop:!!input.chop });
+}
+function netPulse() {   // once a second: measure the delay and show how the connection is doing
+  if (!net || !conn || !conn.open) return;
+  const now = performance.now(), el = $('net');
+  sendFast({ type:'ping', at:now });
+  const pc = conn.peerConnection;
+  if (net.pulse++ % 5 === 1 && pc && pc.getStats) pc.getStats().then(all => {
+    let pair = null;
+    all.forEach(x => { if (x.type === 'transport' && x.selectedCandidatePairId) pair = all.get(x.selectedCandidatePairId); });
+    if (!pair) all.forEach(x => { if (x.type === 'candidate-pair' && x.state === 'succeeded' && (x.selected || x.nominated)) pair = x; });
+    if (!pair || !net) return;
+    net.relay = [pair.localCandidateId, pair.remoteCandidateId].some(id => (all.get(id) || {}).candidateType === 'relay');
+  }).catch(() => {});
+  const quiet = now - net.heard > 2500;
+  el.hidden = !S;
+  el.textContent = quiet ? '⚠ Weak connection: waiting for the other chef' : net.rtt ? 'Ping ' + Math.round(net.rtt) + ' ms' + (net.relay === null ? '' : net.relay ? ' · relayed' : ' · direct') : 'Checking connection…';
+  el.className = quiet || net.rtt > 180 ? 'bad' : '';
 }
 
 /* ---------- controls ---------- */
@@ -2626,9 +2777,8 @@ $('view').addEventListener('pointerdown', e => {
 });
 $('view').addEventListener('contextmenu', e => e.preventDefault());
 function readLocal() { Object.assign(inputs[0], localInput()); }
-function sendInput() { if (conn && conn.open) conn.send({type:'input', ...localInput()}); }
 function grab() {
-  if (mode === 'guest') { if (conn && conn.open) { sendInput(); conn.send({type:'act'}); } }
+  if (mode === 'guest') { const o = net && net.own; if (o && conn && conn.open) conn.send({ type:'act', n:++net.out, r:o.r, x:r3(o.x), y:r3(o.y), fx:o.fx, fy:o.fy }); }
   else if (S) { readLocal(); interact(0); }
 }
 addEventListener('keydown', e => {
@@ -2637,7 +2787,7 @@ addEventListener('keydown', e => {
   if (/^(Arrow|Key[WASDE])/.test(e.code)) { e.preventDefault(); keys.add(e.code); }
 });
 addEventListener('keyup', e => { keys.delete(e.code); if (e.code === 'Space' && S) e.preventDefault(); });
-addEventListener('blur', () => { keys.clear(); sendInput(); });
+addEventListener('blur', () => { keys.clear(); if (mode === 'guest') sendInput({ dx:0, dy:0, chop:false }, true); });
 const MIXUI = { music:['volM','pctM','icoM','🎵'], sfx:['volS','pctS','icoS','🔊'] };
 function showSettings() {
   for (const k in mix) {
