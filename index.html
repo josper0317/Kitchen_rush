@@ -64,7 +64,8 @@
   #chefName { text-transform:none; letter-spacing:0; }
   .row input { flex:1 1 140px; width:auto; }
   #code { font:700 44px Fredoka,system-ui,sans-serif; letter-spacing:.2em; }
-  #status { min-height:1.4em; color:var(--accent); font-weight:800; }
+  #status { min-height:1.4em; color:var(--accent); font-weight:800; transition:opacity .5s; }
+  #status.fade { opacity:0; pointer-events:none; transition:opacity .5s; }
   .gamebox { display:flex; flex-direction:column; gap:10px; }
   :root { --H:100vh; --H:100dvh; }
   /* phones: the game screen is always laid out sideways; if the phone is held upright the whole page is turned a quarter turn */
@@ -2399,7 +2400,7 @@ function draw() {
     ui.font = '900 ' + size + 'px Fredoka, system-ui, sans-serif'; ui.textAlign = 'center'; ui.textBaseline = 'middle'; ui.lineWidth = 22; ui.lineJoin = 'round'; ui.strokeStyle = '#14282c';
     ui.strokeText(text, W/2, H*.42); ui.fillStyle = n ? '#ffffff' : '#8dffa0'; ui.fillText(text, W/2, H*.42); ui.restore();
   }
-  if (S.note) { const [px,py] = spot(CX,6.5,TOP); box(px-330,py-32,660,64,32,'#14282ce6'); label(S.note,px,py+2,'#fff',32); }
+  if (S.note) { const [px,py] = spot(CX,6.5,TOP); ui.save(); ui.globalAlpha = Math.max(0, Math.min(1, S.noteT/.5));   /* solid for 2 s, then fades over the last .5 s */ box(px-330,py-32,660,64,32,'#14282ce6'); label(S.note,px,py+2,'#fff',32); ui.restore(); }
 }
 
 let lastOrders = '', youColor = null;
@@ -2534,7 +2535,13 @@ function stopDemo() {
 $('menu').addEventListener('click', e => { const b = e.target.closest('button'); if (b && ['create','join','cpu','solo'].includes(b.id)) stopDemo(); }, true);
 
 /* ---------- online connection ---------- */
-function status(text) { $('status').textContent = text; }
+let statusTimers = [];
+function status(text) {   // the pop-up stays for 2 seconds, then fades away
+  const el = $('status');
+  statusTimers.forEach(clearTimeout); statusTimers = [];
+  el.textContent = text; el.classList.remove('fade');
+  if (text) statusTimers = [setTimeout(() => el.classList.add('fade'), 2000), setTimeout(() => { el.textContent = ''; }, 2500)];
+}
 // loading screen shown while a kitchen is being set up (3D scene and dish pictures are built on the first frame)
 function gameLoading() {
   if (document.getElementById('gameLoad')) return;
@@ -2594,9 +2601,19 @@ function reset(message) {
   inputs.forEach(i => Object.assign(i, {dx:0,dy:0,chop:false}));
   showScreen('menu'); status(message || '');
 }
+/* ---------- TURN server: needed so friends on different networks (Wi-Fi and mobile data) can connect ----------
+   Paste the iceServers list from your TURN provider between the [ ] below.
+   Example: { urls:'turn:HOST:80', username:'USER', credential:'PASSWORD' } */
+const TURN_SERVERS = [
+  { urls:'turn:standard.relay.metered.ca:80', username:'f26a7f5fa97078b83b459b9a', credential:'sFlKomIqiBrT8rpo' },
+  { urls:'turns:standard.relay.metered.ca:443?transport=tcp', username:'f26a7f5fa97078b83b459b9a', credential:'sFlKomIqiBrT8rpo' },
+  { urls:'turn:global.relay.metered.ca:80', username:'f26a7f5fa97078b83b459b9a', credential:'sFlKomIqiBrT8rpo' },
+  { urls:'turns:global.relay.metered.ca:443?transport=tcp', username:'f26a7f5fa97078b83b459b9a', credential:'sFlKomIqiBrT8rpo' },
+];
 function makePeer(id) {
   if (!window.Peer) { status('The online library is still loading. Wait a second and try again, or reload if it keeps happening.'); return null; }
-  const p = id ? new Peer(id) : new Peer();
+  const opts = TURN_SERVERS.length ? { config: { iceServers: [{ urls:'stun:stun.l.google.com:19302' }, ...TURN_SERVERS] } } : {};   // empty list: keep the PeerJS defaults
+  const p = id ? new Peer(id, opts) : new Peer(opts);
   p.on('call', c => { if (p !== peer) return; if (!mic) { c.close(); return; } c.answer(mic); attachCall(c); });   // voice chat: answer a friend's call
   p.on('disconnected', () => { if (p === peer && !p.destroyed) setTimeout(() => { if (p === peer && !p.destroyed && p.disconnected) p.reconnect(); }, 1500); });
   p.on('error', e => {
@@ -2668,7 +2685,7 @@ function joinKitchen() {
   if (code.length !== 5) return status('Type the 5-character code from your friend.');
   const p = makePeer(); if (!p) return;
   peer = p; mode = 'guest'; me = 1; status('Joining…'); $('leave').hidden = false;
-  const timer = setTimeout(() => { if (p === peer && !S && !(conn && conn.open)) reset('Connection timed out. Try again, or put both devices on the same Wi-Fi.'); }, 20000);
+  const timer = setTimeout(() => { if (p === peer && !S && !(conn && conn.open)) reset('Connection timed out. Try again, or use another network.'); }, 20000);
   p.on('open', () => {
     if (p !== peer || conn) return;
     const c = conn = p.connect(PREFIX + code, {reliable:true});
